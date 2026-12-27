@@ -67,6 +67,12 @@ def test_explicit_2d_math_constructs_latex_and_rendering():
     nodes = [
         Integral("int", lower=Sym("0"), upper=Sym("1"), body=Seq((Sym("x"), Sym("dx")))),
         Integral("iint", lower=Sym("D"), body=Seq((Sym("f(x,y)"), Sym("dx"), Sym("dy")))),
+        Integral("iiint", lower=Sym("V"), body=Seq((Sym("ρ"), Sym("dV"))), limits_below=True),
+        Integral("iiiint", lower=Sym("W"), body=Seq((Sym("f"), Sym("dx"), Sym("dy"), Sym("dz"), Sym("dt"))), composite=True),
+        Integral("idotsint", lower=Sym("Ω"), body=Seq((Sym("f"), Sym("dV")))),
+        Integral("oint", lower=Sym("C"), body=Seq((Vector(Sym("F"), "vec"), Sym("·", latex=r"\cdot"), Sym("dr"))), composite=True),
+        Integral("oiint", lower=Sym("S"), body=Seq((Vector(Sym("E"), "vec"), Sym("·", latex=r"\cdot"), Sym("dS"))), limits_below=True, composite=True),
+        Integral("oiiint", lower=Sym("V"), body=Seq((Sym("ρ"), Sym("dV"))), composite=True),
         Matrix(((Sym("1"), Sym("2")), (Sym("3"), Sym("4"))), delim="pmatrix"),
         Vector(Sym("v"), style="vec"),
         Frac(Sym("a + b"), Sym("c - d")),

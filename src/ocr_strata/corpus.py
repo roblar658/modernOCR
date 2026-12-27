@@ -667,13 +667,25 @@ def _build_integral_node(rng: random.Random) -> MathNode:
             body=body,
         )
     if variant == 8:
-        # Contour integral: \oint_{C} f(z) dz or \oint_{\Gamma} \vec{F} \cdot d\vec{r}
-        curve = rng.choice(["C", "Γ", "γ", "L"])
-        if rng.random() < 0.5:
-            body = Seq((Sym(f"{rng.choice(['f', 'g'])}(z)"), Sym("dz")))
+        # Closed line/contour integral (with circle): \oint_{C} f(z) dz, \oint_{\partial S} \vec{F} \cdot d\vec{r}
+        below = rng.random() < 0.45
+        comp = True if rng.random() < 0.45 else None
+        if rng.random() < 0.40:
+            surf = rng.choice(["S", "D", "Σ", "M"])
+            lower_n: MathNode = Seq((Sym("∂", latex=r"\partial"), Sym(surf)), spacing_ratio=0.04, latex_sep="")
         else:
-            body = Seq((Vector(Sym("F"), "vec"), Sym("·", latex=r"\cdot"), Seq((Sym("d"), Vector(Sym("r"), "vec")), spacing_ratio=0.04, latex_sep="")))
-        return Integral("oint", lower=Sym(curve), body=body)
+            lower_n = Sym(rng.choice(["C", "Γ", "γ", "L", "K"]))
+        sub_c = rng.randrange(3)
+        if sub_c == 0:
+            body = Seq((Sym(f"{rng.choice(['f', 'g', 'h'])}({rng.choice(['z', 's', 'r'])})"), Sym(rng.choice(["dz", "ds"]))))
+        elif sub_c == 1:
+            vf = rng.choice(["F", "E", "B", "v", "A", "H"])
+            dr = rng.choice(["r", "l", "s"])
+            body = Seq((Vector(Sym(vf), "vec"), Sym("·", latex=r"\cdot"), Seq((Sym("d"), Vector(Sym(dr), "vec")), spacing_ratio=0.04, latex_sep="")))
+        else:
+            p, q = rng.choice([("P", "Q"), ("M", "N"), ("f", "g")])
+            body = Seq((Sym("("), Sym(f"{p} dx"), Sym("+"), Sym(f"{q} dy"), Sym(")")), spacing_ratio=0.08)
+        return Integral("oint", lower=lower_n, body=body, limits_below=below, composite=comp)
 
     # Integral of a fraction: \int_{1}^{n} \frac{1}{x} dx
     lo = rng.choice(["1", "a", "0"])
@@ -683,28 +695,32 @@ def _build_integral_node(rng: random.Random) -> MathNode:
 
 
 def _build_double_integral_node(rng: random.Random) -> MathNode:
-    variant = rng.randrange(6)
-    dom = rng.choice(["D", "R", "S", "Ω", "G"])
-    fn = rng.choice(["f", "g", "h", "u"])
-    katex_mixed = rng.random() < 0.40
+    """Build multiple integrals: double (∬), triple (∭), quadruple (⨌), n-fold (∫⋯∫),
+    iterated 2D/3D integrals, and closed surface/volume integrals with circle (∯, ∰)."""
+    variant = rng.randrange(11)
+    dom = rng.choice(["D", "R", "S", "Ω", "G", "Σ"])
+    vol = rng.choice(["V", "E", "Ω", "B", "W", "U"])
+    fn = rng.choice(["f", "g", "h", "u", "φ", "ρ", "σ"])
+    katex_mixed = rng.random() < 0.45
+    below = rng.random() < 0.45
+    comp = True if rng.random() < 0.50 else None
 
     if variant == 0:
         body = Seq((Sym(f"{fn}(x,y)"), _var_sym("dx", katex_mixed), _var_sym("dy", katex_mixed)))
-        return Integral("iint", lower=Sym(dom), body=body)
+        return Integral("iint", lower=Sym(dom), body=body, limits_below=below, composite=comp)
     if variant == 1:
         a = rng.choice(["2", "3", "n"])
         b = rng.choice(["2", "3", "m"])
         body = Seq((Script(_var_sym("x", katex_mixed), sup=Sym(a)), Script(_var_sym("y", katex_mixed), sup=Sym(b)), Sym("dA")))
-        return Integral("iint", lower=Sym(dom), body=body)
+        return Integral("iint", lower=Sym(dom), body=body, limits_below=below, composite=comp)
     if variant == 2:
-        # Parenthesized bivariate integrand: \iint_{D} (ax + by) dx dy
         a = str(rng.randint(2, 9))
         b = str(rng.randint(2, 9))
         op = _minus_sym(rng) if rng.random() < 0.5 else Sym("+")
         inner = Seq((Sym(f"{a}x"), op, Sym(f"{b}y")), spacing_ratio=0.12)
         paren = Seq((Sym("("), inner, Sym(")")), spacing_ratio=0.03, latex_sep="")
         body = Seq((paren, _var_sym("dx", katex_mixed), _var_sym("dy", katex_mixed)))
-        return Integral("iint", lower=Sym(dom), body=body)
+        return Integral("iint", lower=Sym(dom), body=body, limits_below=below, composite=comp)
     if variant == 3:
         lo1, hi1 = rng.choice([("0", "1"), ("a", "b"), ("0", "2"), ("-1", "1")])
         lo2, hi2 = rng.choice([("0", "x"), ("c", "d"), ("0", "1"), ("0", "y")])
@@ -716,14 +732,207 @@ def _build_double_integral_node(rng: random.Random) -> MathNode:
         )
         return Integral("int", lower=Sym(lo1), upper=Sym(hi1), body=inner_int)
     if variant == 4:
-        vec_f = rng.choice(["F", "E", "B", "v"])
-        body = Seq((Vector(Sym(vec_f), "vec"), Sym("·", latex=r"\cdot"), Seq((Sym("d"), Vector(Sym("S"), "vec")), spacing_ratio=0.04, latex_sep="")))
-        return Integral("iint", lower=Sym(dom), body=body)
+        # Open surface flux integral: \iint_{S} \vec{F} \cdot d\vec{S}
+        vec_f = rng.choice(["F", "E", "B", "v", "A", "H"])
+        ds_var = rng.choice(["S", "A"])
+        body = Seq((Vector(Sym(vec_f), "vec"), Sym("·", latex=r"\cdot"), Seq((Sym("d"), Vector(Sym(ds_var), "vec")), spacing_ratio=0.04, latex_sep="")))
+        return Integral("iint", lower=Sym(dom), body=body, limits_below=below, composite=comp)
+    if variant in (5, 6):
+        # Triple integral (\iiint): volume, Cartesian dx dy dz, or iterated triple
+        sub_t = rng.randrange(3)
+        if sub_t == 0:
+            dens = rng.choice([f"{fn}(x,y,z)", "ρ(x,y,z)", "ρ", "σ", f"{rng.randint(2,9)}xyz"])
+            diff = rng.choice(["dV", "dx dy dz"])
+            body = Seq((Sym(dens), Sym(diff)))
+            return Integral("iiint", lower=Sym(vol), body=body, limits_below=below, composite=comp)
+        if sub_t == 1:
+            # Triple integral with spherical/cylindrical factor (r^{2}\sin\theta or r)
+            body = Seq((Sym(fn), Sym("r"), Sym("dr"), Sym("dθ"), Sym("dz")))
+            return Integral("iiint", lower=Sym(vol), body=body, limits_below=below, composite=comp)
+        # Iterated triple integral: \int_{0}^{1} \int_{0}^{1} \int_{0}^{1} f dV
+        b1 = rng.choice(["1", "2", "a", "b"])
+        b2 = rng.choice(["1", "x", "c", "2"])
+        b3 = rng.choice(["1", "y", "z", "d"])
+        i3 = Integral("int", lower=Sym("0"), upper=Sym(b3), body=Seq((Sym(fn), Sym("dz"), Sym("dy"), Sym("dx"))))
+        i2 = Integral("int", lower=Sym("0"), upper=Sym(b2), body=i3)
+        return Integral("int", lower=Sym("0"), upper=Sym(b1), body=i2)
+    if variant in (7, 8):
+        # Quadruple ("firetrippel") integral (\iiiint) and n-fold integral (\idotsint)
+        if variant == 7:
+            sub_q = rng.randrange(3)
+            if sub_q == 0:
+                body = Seq((Sym(f"{fn}(x,y,z,t)"), Sym("dx"), Sym("dy"), Sym("dz"), Sym("dt")))
+            elif sub_q == 1:
+                body = Seq((Sym(fn), Seq((Script(Sym("d"), sup=Sym("4")), Sym("x")), spacing_ratio=0.02, latex_sep="")))
+            else:
+                body = Seq((Sym(f"{fn}(x,y,z,w)"), Sym("dV"), Sym("dt")))
+            return Integral("iiiint", lower=Sym(vol), body=body, limits_below=below, composite=comp)
+        # General n-fold integral (\idotsint)
+        body = Seq((Sym(f"{fn}(x)"), Sym(rng.choice(["dx", "dV", "dμ"]))))
+        return Integral("idotsint", lower=Sym(vol), body=body, limits_below=below, composite=True)
+    if variant == 9:
+        # Closed double / surface integral with circle around (\oiint)
+        vec_f = rng.choice(["F", "E", "B", "v", "A", "H", "J"])
+        if rng.random() < 0.45:
+            lower_s: MathNode = Seq((Sym("∂", latex=r"\partial"), Sym(vol)), spacing_ratio=0.04, latex_sep="")
+        else:
+            lower_s = Sym(dom)
+        if rng.random() < 0.55:
+            ds_node: MathNode = Seq((Sym("d"), Vector(Sym(rng.choice(["S", "A"])), "vec")), spacing_ratio=0.04, latex_sep="")
+        else:
+            ds_node = Seq((Vector(Sym("n"), "hat"), Sym("dS")), spacing_ratio=0.10)
+        body = Seq((Vector(Sym(vec_f), "vec"), Sym("·", latex=r"\cdot"), ds_node))
+        return Integral("oiint", lower=lower_s, body=body, limits_below=below, composite=comp)
 
-    vol = rng.choice(["V", "E", "Ω", "B"])
-    dens = rng.choice(["ρ", "f(x,y,z)", "σ", "1"])
-    body = Seq((Sym(dens), Sym("dV")))
-    return Integral("iiint", lower=Sym(vol), body=body)
+    # Closed triple / volume integral with circle around (\oiiint)
+    dens = rng.choice([f"{fn}(x,y,z)", "ρ", "ϕ", "σ", f"{rng.randint(2,9)}{fn}"])
+    body = Seq((Sym(dens), Sym(rng.choice(["dV", "dx dy dz"]))))
+    return Integral("oiiint", lower=Sym(vol), body=body, limits_below=below, composite=comp)
+
+
+def _build_vector_calculus_node(rng: random.Random) -> MathNode:
+    """Build standard multivariable & vector calculus theorems and operators:
+    Stokes' theorem, Gauss' divergence theorem, Green's theorem, Gradient, Divergence,
+    Curl/Rot, Laplacian, directional derivative, Maxwell's equations, and Jacobians."""
+    variant = rng.randrange(12)
+    vf = rng.choice(["F", "E", "B", "v", "A", "H", "G", "u"])
+    sf = rng.choice(["f", "g", "h", "u", "φ", "ϕ", "ψ", "T", "ρ"])
+    surf = rng.choice(["S", "Σ", "M", "D"])
+    vol = rng.choice(["V", "Ω", "W", "E", "B"])
+    curve = rng.choice(["C", "Γ", "γ", "L"])
+    below = rng.random() < 0.50
+    comp = True if rng.random() < 0.50 else None
+    dot = Sym("·", latex=r"\cdot")
+    cross = Sym("×")
+    nab = Sym("∇", latex=r"\nabla")
+
+    def _dvec(name: str) -> MathNode:
+        return Seq((Sym("d"), Vector(Sym(name), "vec")), spacing_ratio=0.03, latex_sep="")
+
+    def _boundary(name: str) -> MathNode:
+        return Seq((Sym("∂", latex=r"\partial"), Sym(name)), spacing_ratio=0.03, latex_sep="")
+
+    if variant in (0, 1):
+        # Stokes' Theorem: \iint_{S} (\nabla \times \vec{F}) \cdot d\vec{S} = \oint_{\partial S} \vec{F} \cdot d\vec{r}
+        curl_expr = (
+            Seq((Sym("(", force_italic=False), nab, cross, Vector(Sym(vf), "vec"), Sym(")", force_italic=False)), spacing_ratio=0.08)
+            if variant == 0
+            else Seq((Sym(rng.choice(["curl", "rot"]), force_italic=False), Vector(Sym(vf), "vec")), spacing_ratio=0.12)
+        )
+        ds = _dvec("S") if rng.random() < 0.65 else Seq((Vector(Sym("n"), "hat"), Sym("dS")), spacing_ratio=0.08)
+        lhs = Integral("iint", lower=Sym(surf), body=Seq((curl_expr, dot, ds)), limits_below=below, composite=comp)
+        bdry: MathNode = _boundary(surf) if rng.random() < 0.60 else Sym(curve)
+        rhs = Integral("oint", lower=bdry, body=Seq((Vector(Sym(vf), "vec"), dot, _dvec(rng.choice(["r", "l"])))), limits_below=below, composite=comp)
+        return Seq((lhs, Sym("="), rhs)) if rng.random() < 0.55 else Seq((rhs, Sym("="), lhs))
+
+    if variant in (2, 3):
+        # Gauss' Divergence Theorem: \iiint_{V} (\nabla \cdot \vec{F}) dV = \oiint_{\partial V} \vec{F} \cdot d\vec{S}
+        div_expr = (
+            Seq((Sym("(", force_italic=False), nab, dot, Vector(Sym(vf), "vec"), Sym(")", force_italic=False)), spacing_ratio=0.08)
+            if variant == 2
+            else Seq((Sym("div", force_italic=False), Vector(Sym(vf), "vec")), spacing_ratio=0.12)
+        )
+        lhs = Integral("iiint", lower=Sym(vol), body=Seq((div_expr, Sym("dV"))), limits_below=below, composite=comp)
+        bdry = _boundary(vol) if rng.random() < 0.65 else Sym(surf)
+        ds = _dvec("S") if rng.random() < 0.60 else Seq((Vector(Sym("n"), "hat"), Sym("dS")), spacing_ratio=0.08)
+        rhs = Integral("oiint", lower=bdry, body=Seq((Vector(Sym(vf), "vec"), dot, ds)), limits_below=below, composite=comp)
+        return Seq((lhs, Sym("="), rhs)) if rng.random() < 0.60 else Seq((rhs, Sym("="), lhs))
+
+    if variant == 4:
+        # Green's Theorem: \oint_{C} (P dx + Q dy) = \iint_{D} (\frac{\partial Q}{\partial x} - \frac{\partial P}{\partial y}) dA
+        p, q = rng.choice([("P", "Q"), ("M", "N"), ("F", "G")])
+        lhs = Integral("oint", lower=Sym(curve), body=Seq((Sym(f"({p} dx + {q} dy)"),)), limits_below=below, composite=comp)
+        dq_dx = Frac(Seq((Sym("∂", latex=r"\partial"), Sym(q)), spacing_ratio=0.04), Seq((Sym("∂", latex=r"\partial"), Sym("x")), spacing_ratio=0.04))
+        dp_dy = Frac(Seq((Sym("∂", latex=r"\partial"), Sym(p)), spacing_ratio=0.04), Seq((Sym("∂", latex=r"\partial"), Sym("y")), spacing_ratio=0.04))
+        diff_paren = Seq((Sym("("), dq_dx, _minus_sym(rng), dp_dy, Sym(")")), spacing_ratio=0.06)
+        rhs = Integral("iint", lower=Sym(surf), body=Seq((diff_paren, Sym("dA"))), limits_below=below, composite=comp)
+        return Seq((lhs, Sym("="), rhs))
+
+    if variant == 5:
+        # Gradients & directional derivative
+        sub_g = rng.randrange(3)
+        if sub_g == 0:
+            fx = Frac(Seq((Sym("∂", latex=r"\partial"), Sym(sf)), spacing_ratio=0.04), Seq((Sym("∂", latex=r"\partial"), Sym("x")), spacing_ratio=0.04))
+            fy = Frac(Seq((Sym("∂", latex=r"\partial"), Sym(sf)), spacing_ratio=0.04), Seq((Sym("∂", latex=r"\partial"), Sym("y")), spacing_ratio=0.04))
+            return Seq((nab, Sym(sf), Sym("="), Sym("("), fx, Sym(","), fy, Sym(")")), spacing_ratio=0.08)
+        if sub_g == 1:
+            return Seq((Sym("grad", force_italic=False), Sym(sf), Sym("="), nab, Sym(sf)), spacing_ratio=0.10)
+        u_vec = Vector(Sym(rng.choice(["u", "v", "n"])), "vec")
+        return Seq((Script(Sym("D"), sub=u_vec), Sym(sf), Sym("="), nab, Sym(sf), dot, u_vec), spacing_ratio=0.10)
+
+    if variant == 6:
+        # Curl / Rot & curl-of-gradient identity
+        sub_c = rng.randrange(3)
+        if sub_c == 0:
+            op_w = rng.choice(["curl", "rot"])
+            return Seq((Sym(op_w, force_italic=False), Vector(Sym(vf), "vec"), Sym("="), nab, cross, Vector(Sym(vf), "vec")), spacing_ratio=0.10)
+        if sub_c == 1:
+            return Seq((nab, cross, Sym("("), nab, Sym(sf), Sym(")"), Sym("="), Vector(Sym("0"), "vec")), spacing_ratio=0.08)
+        return Seq((Sym(f"{rng.choice(['curl', 'rot'])}("), Vector(Sym(vf), "vec"), Sym(")")), spacing_ratio=0.04)
+
+    if variant == 7:
+        # Divergence & div-of-curl identity
+        sub_d = rng.randrange(3)
+        if sub_d == 0:
+            return Seq((Sym("div", force_italic=False), Vector(Sym(vf), "vec"), Sym("="), nab, dot, Vector(Sym(vf), "vec")), spacing_ratio=0.10)
+        if sub_d == 1:
+            return Seq((nab, dot, Sym("("), nab, cross, Vector(Sym(vf), "vec"), Sym(")"), Sym("="), Sym("0")), spacing_ratio=0.08)
+        return Seq((Sym("div("), Vector(Sym(vf), "vec"), Sym(")"), Sym("="), Sym("0")), spacing_ratio=0.06)
+
+    if variant == 8:
+        # Laplacian (\nabla^{2} f, \Delta f)
+        sub_l = rng.randrange(3)
+        if sub_l == 0:
+            d2x = Frac(Seq((Script(Sym("∂", latex=r"\partial"), sup=Sym("2")), Sym(sf)), spacing_ratio=0.03), Seq((Sym("∂", latex=r"\partial"), Script(Sym("x"), sup=Sym("2"))), spacing_ratio=0.03))
+            d2y = Frac(Seq((Script(Sym("∂", latex=r"\partial"), sup=Sym("2")), Sym(sf)), spacing_ratio=0.03), Seq((Sym("∂", latex=r"\partial"), Script(Sym("y"), sup=Sym("2"))), spacing_ratio=0.03))
+            return Seq((Script(nab, sup=Sym("2")), Sym(sf), Sym("="), d2x, Sym("+"), d2y), spacing_ratio=0.10)
+        if sub_l == 1:
+            return Seq((Sym("Δ"), Sym(sf), Sym("="), nab, dot, Sym("("), nab, Sym(sf), Sym(")")), spacing_ratio=0.08)
+        return Seq((Script(nab, sup=Sym("2")), Sym(sf), Sym("="), Sym(rng.choice(["0", "ρ", "k"]))), spacing_ratio=0.10)
+
+    if variant == 9:
+        # Maxwell's equations (differential & integral forms)
+        sub_m = rng.randrange(5)
+        if sub_m == 0:
+            return Seq((nab, dot, Vector(Sym("E"), "vec"), Sym("="), Frac(Sym("ρ"), Script(Sym("ϵ"), sub=Sym("0")))), spacing_ratio=0.10)
+        if sub_m == 1:
+            return Seq((nab, dot, Vector(Sym("B"), "vec"), Sym("="), Sym("0")), spacing_ratio=0.10)
+        if sub_m == 2:
+            dB_dt = Frac(Seq((Sym("∂", latex=r"\partial"), Vector(Sym("B"), "vec")), spacing_ratio=0.04), Seq((Sym("∂", latex=r"\partial"), Sym("t")), spacing_ratio=0.04))
+            return Seq((nab, cross, Vector(Sym("E"), "vec"), Sym("="), _minus_sym(rng), dB_dt), spacing_ratio=0.10)
+        if sub_m == 3:
+            lhs = Integral("oiint", lower=Sym(surf), body=Seq((Vector(Sym("E"), "vec"), dot, _dvec("S"))), limits_below=below, composite=comp)
+            return Seq((lhs, Sym("="), Frac(Sym("Q"), Script(Sym("ϵ"), sub=Sym("0")))), spacing_ratio=0.10)
+        lhs = Integral("oint", lower=Sym(curve), body=Seq((Vector(Sym("B"), "vec"), dot, _dvec("l"))), limits_below=below, composite=comp)
+        return Seq((lhs, Sym("="), Script(Sym("μ"), sub=Sym("0")), Sym(rng.choice(["I", "J"]))), spacing_ratio=0.10)
+
+    if variant == 10:
+        # Mixed partial derivatives (Clairaut / Schwarz) & Jacobian determinant
+        if rng.random() < 0.55:
+            p_xy = Frac(
+                Seq((Script(Sym("∂", latex=r"\partial"), sup=Sym("2")), Sym(sf)), spacing_ratio=0.03),
+                Seq((Sym("∂", latex=r"\partial"), Sym("x"), Sym("∂", latex=r"\partial"), Sym("y")), spacing_ratio=0.04),
+            )
+            p_yx = Frac(
+                Seq((Script(Sym("∂", latex=r"\partial"), sup=Sym("2")), Sym(sf)), spacing_ratio=0.03),
+                Seq((Sym("∂", latex=r"\partial"), Sym("y"), Sym("∂", latex=r"\partial"), Sym("x")), spacing_ratio=0.04),
+            )
+            return Seq((p_xy, Sym("="), p_yx), spacing_ratio=0.10)
+        jac = Frac(
+            Seq((Sym("∂", latex=r"\partial"), Sym("(x,y)")), spacing_ratio=0.03),
+            Seq((Sym("∂", latex=r"\partial"), Sym("(u,v)")), spacing_ratio=0.03),
+        )
+        return Seq((Sym(rng.choice(["J", "D"])), Sym("="), jac), spacing_ratio=0.10)
+
+    # Quadruple & closed triple/surface integrals with scalar/vector fields
+    kind = rng.choice(["iiiint", "oiiint", "oiint", "iiint"])
+    if kind == "iiiint":
+        return Integral("iiiint", lower=Sym(vol), body=Seq((Sym(f"{sf}(x,y,z,t)"), Sym("dx"), Sym("dy"), Sym("dz"), Sym("dt"))), limits_below=below, composite=comp)
+    if kind == "oiiint":
+        return Integral("oiiint", lower=Sym(vol), body=Seq((Sym(sf), Sym("dV"))), limits_below=below, composite=comp)
+    if kind == "oiint":
+        return Integral("oiint", lower=_boundary(vol), body=Seq((Vector(Sym(vf), "vec"), dot, _dvec("S"))), limits_below=below, composite=comp)
+    return Integral("iiint", lower=Sym(vol), body=Seq((nab, dot, Vector(Sym(vf), "vec"), Sym("dV"))), limits_below=below, composite=comp)
 
 
 def _cell_atom(rng: random.Random) -> MathNode:
@@ -956,10 +1165,11 @@ def generate_math_content(
     idx: int,
     max_attempts: int = 40,
 ) -> GeneratedContent:
-    """Generate a split-disjoint 2D MathNode for one of the 6 math subcategories."""
+    """Generate a split-disjoint 2D MathNode for one of the 7 math subcategories."""
     builders = {
         "integral": lambda r, i: _build_integral_node(r),
         "double_integral": lambda r, i: _build_double_integral_node(r),
+        "vector_calculus": lambda r, i: _build_vector_calculus_node(r),
         "matrix": lambda r, i: _build_matrix_node(r),
         "vector": lambda r, i: _build_vector_node(r),
         "fraction": lambda r, i: _build_fraction_node(r),
@@ -974,7 +1184,8 @@ def generate_math_content(
     for _ in range(max_attempts):
         node = builder(rng, idx)
         ltx = node.to_latex()
-        if _split_matches_hash(f"math:{subcategory}:{ltx}", split):
+        # Hash globally across all math subcategories so zero cross-split math leakage holds unconditionally
+        if _split_matches_hash(f"math:{ltx}", split):
             chosen = node
             chosen_latex = ltx
             break
@@ -991,7 +1202,9 @@ def generate_math_content(
         elif subcategory == "integral":
             node = Integral("int", lower=Sym("0"), upper=Sym(str(salt)), body=Seq((Sym("x"), Sym("dx"))))
         elif subcategory == "double_integral":
-            node = Integral("iint", lower=Sym("D"), body=Seq((Sym(f"{salt}xy"), Sym("dx"), Sym("dy"))))
+            node = Integral("iiiint", lower=Sym("W"), body=Seq((Sym(f"{salt}f"), Sym("dV"), Sym("dt"))))
+        elif subcategory == "vector_calculus":
+            node = Seq((Sym(str(salt)), Sym("∇", latex=r"\nabla"), Sym("×"), Vector(Sym("F"), "vec")))
         elif subcategory == "vector":
             node = Seq((Sym(str(salt)), Vector(Sym("v"), "vec")))
         else:

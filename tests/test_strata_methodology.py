@@ -27,9 +27,10 @@ def test_full_strata_enumeration():
     cfg = StrataConfig()
     ids = expected_stratum_ids(cfg)
     n_fonts = len(FREE_FONT_FAMILIES)
+    n_math = len(MATH_SUBCATEGORIES)
     assert cfg.num_text_strata == n_fonts * 5 * 8
     assert cfg.num_greek_strata == n_fonts * 5 * 8
-    assert cfg.num_math_strata == 6 * 5 * 8 == 240
+    assert cfg.num_math_strata == n_math * 5 * 8
     assert len(ids) == cfg.total_strata
     assert len(set(ids)) == cfg.total_strata
 
@@ -45,8 +46,9 @@ def test_mini_stratified_dataset_zero_leakage_and_complete_coverage(tmp_path: Pa
     records, audit = build_stratified_dataset(tmp_path, cfg, fonts_dir=PROJECT_ROOT / "fonts", show_progress=False)
 
     n_fonts = len(FREE_FONT_FAMILIES)
+    n_math = len(MATH_SUBCATEGORIES)
     assert audit["passed"] is True, f"Audit failed: {audit}"
-    assert audit["expected_strata_count"] == (n_fonts * 2 * 8) + (n_fonts * 2 * 8) + (6 * 2 * 8)
+    assert audit["expected_strata_count"] == (n_fonts * 2 * 8) + (n_fonts * 2 * 8) + (n_math * 2 * 8)
     assert audit["missing_strata_per_split"] == {"train": 0, "val": 0, "test": 0}
     assert audit["image_hash_overlap"]["train_val"] == 0
     assert audit["image_hash_overlap"]["train_test"] == 0

@@ -355,20 +355,101 @@ class Script(MathNode):
         return RenderBox(canvas, axis_y=base_box.axis_y + shift_y)
 
 
+def _draw_closed_integral_loop(
+    base_ink: Image.Image,
+    n_stems: int,
+    size: int,
+    bold: bool,
+) -> Image.Image:
+    """Overlay a smooth 2x-supersampled closed circle/oval loop around 1, 2, or 3 integral stems."""
+    w, h = base_ink.size
+    stroke = max(1, int(round(size * (0.092 if bold else 0.062))))
+    ss = 2
+    pad_x = max(2, stroke + 1)
+    out_w = w + 2 * pad_x
+    canvas = Image.new("L", (out_w, h), 0)
+    _max_composite(canvas, base_ink, (pad_x, 0))
+
+    loop_hi = Image.new("L", (out_w * ss, h * ss), 0)
+    draw = ImageDraw.Draw(loop_hi)
+    cx = (out_w * ss) / 2.0
+    cy = (h * ss) / 2.0
+    if n_stems <= 1:
+        rx = max(4.0 * ss, min(w * 0.44, h * 0.21) * ss)
+        ry = rx
+    else:
+        rx = max(5.0 * ss, (w * 0.48) * ss)
+        ry = max(4.0 * ss, min(h * 0.22, size * 0.34) * ss)
+    bbox = [cx - rx, cy - ry, cx + rx, cy + ry]
+    draw.ellipse(bbox, outline=255, width=max(2, stroke * ss))
+    loop_img = loop_hi.resize((out_w, h), resample=Image.Resampling.LANCZOS)
+    _max_composite(canvas, loop_img, (0, 0))
+    return canvas
+
+
+def _render_composite_integral_glyph(
+    kind: str,
+    font_manager: FontManager,
+    family_slug: str,
+    op_size: int,
+    size: int,
+    bold: bool,
+    italic: bool,
+) -> RenderBox:
+    """Render authentic LaTeX/KaTeX multi-integrals (∫∫, ∫∫∫, ∫∫∫∫, ∫⋯∫) and closed loops (∮, ∯, ∰)."""
+    single_raw = render_styled_text_box("∫", font_manager, family_slug, op_size, bold=bold, italic=italic)
+    if kind == "int":
+        return RenderBox(single_raw.ink, axis_y=single_raw.height // 2)
+
+    if kind == "idotsint":
+        dots_sz = max(10, int(round(size * 0.95)))
+        dots_box = render_styled_text_box("⋯", font_manager, family_slug, dots_sz, bold=bold, italic=False)
+        s_box = RenderBox(single_raw.ink, axis_y=single_raw.height // 2)
+        d_box = RenderBox(dots_box.ink, axis_y=dots_box.height // 2)
+        return _hstack_boxes([s_box, d_box, s_box], gap=max(1, size // 12))
+
+    stem_counts = {
+        "iint": (2, False),
+        "iiint": (3, False),
+        "iiiint": (4, False),
+        "oint": (1, True),
+        "oiint": (2, True),
+        "oiiint": (3, True),
+    }
+    n_stems, is_closed = stem_counts[kind]
+    sw, sh = single_raw.ink.size
+    # Tight horizontal overlap matching LaTeX \!\! kerning while keeping every integral stem distinct
+    step_x = max(4, int(round(sw * (0.60 if n_stems >= 3 else 0.62))))
+    total_w = sw + step_x * (n_stems - 1)
+    stems_img = Image.new("L", (total_w, sh), 0)
+    for k in range(n_stems):
+        _max_composite(stems_img, single_raw.ink, (k * step_x, 0))
+
+    if is_closed:
+        stems_img = _draw_closed_integral_loop(stems_img, n_stems=n_stems, size=size, bold=bold)
+    return RenderBox(stems_img, axis_y=stems_img.height // 2)
+
+
 @dataclass(frozen=True)
 class Integral(MathNode):
-    """Single, double, triple, or contour integral with optional limits & integrand."""
+    """Single, double, triple, quadruple, n-fold, or closed contour/surface/volume integral."""
 
-    kind: str  # "int", "iint", "iiint", "oint"
+    kind: str  # "int", "iint", "iiint", "iiiint", "idotsint", "oint", "oiint", "oiiint"
     lower: Optional[MathNode] = None
     upper: Optional[MathNode] = None
     body: Optional[MathNode] = None
+    limits_below: bool = False
+    composite: Optional[bool] = None
 
     _GLYPH_MAP = {
         "int": ("∫", r"\int"),
         "iint": ("∬", r"\iint"),
         "iiint": ("∭", r"\iiint"),
+        "iiiint": ("⨌", r"\iiiint"),
+        "idotsint": ("∫⋯∫", r"\idotsint"),
         "oint": ("∮", r"\oint"),
+        "oiint": ("∯", r"\oiint"),
+        "oiiint": ("∰", r"\oiiint"),
     }
 
     def to_latex(self) -> str:
@@ -385,33 +466,52 @@ class Integral(MathNode):
     def render(self, font_manager: FontManager, family_slug: str, size: int, bold: bool, italic: bool) -> RenderBox:
         glyph, _ = self._GLYPH_MAP[self.kind]
         op_size = max(16, int(round(size * 1.55)))
-        op_raw = render_styled_text_box(glyph, font_manager, family_slug, op_size, bold=bold, italic=italic)
-        # Center the integral glyph symmetrically on the math axis
-        op_box = RenderBox(op_raw.ink, axis_y=op_raw.height // 2)
+        use_composite = (
+            self.composite
+            if self.composite is not None
+            else (self.kind == "idotsint" or (family_slug == "KaTeX" and self.kind != "int"))
+        )
+        if use_composite:
+            op_box = _render_composite_integral_glyph(
+                self.kind, font_manager, family_slug, op_size, size, bold, italic
+            )
+        else:
+            op_raw = render_styled_text_box(glyph, font_manager, family_slug, op_size, bold=bold, italic=italic)
+            op_box = RenderBox(op_raw.ink, axis_y=op_raw.height // 2)
 
         lim_sz = max(9, int(round(size * 0.58)))
         low_box = self.lower.render(font_manager, family_slug, lim_sz, bold, italic) if self.lower else None
         up_box = self.upper.render(font_manager, family_slug, lim_sz, bold, italic) if self.upper else None
 
         if low_box or up_box:
-            lim_w = max(low_box.width if low_box else 0, up_box.width if up_box else 0)
-            gap = max(1, size // 14)
-            # Place upper limit at top-right and lower limit at bottom-right of integral sign
-            up_y = -max(0, up_box.height // 3) if up_box else 0
-            low_y = op_box.height - (low_box.height * 2 // 3) if low_box else op_box.height
-            min_y = min(0, up_y if up_box else 0)
-            max_y = max(op_box.height, (low_y + low_box.height) if low_box else op_box.height)
+            if self.limits_below and up_box is None and low_box is not None:
+                # Display-style centered domain subscript directly underneath integral(s), e.g. \iint_S, \oiint_{\partial V}
+                gap_y = max(1, size // 14)
+                w = max(op_box.width, low_box.width)
+                h = op_box.height + gap_y + low_box.height
+                canvas = Image.new("L", (w, h), 0)
+                _max_composite(canvas, op_box.ink, ((w - op_box.width) // 2, 0))
+                _max_composite(canvas, low_box.ink, ((w - low_box.width) // 2, op_box.height + gap_y))
+                op_full = RenderBox(canvas, axis_y=op_box.axis_y)
+            else:
+                lim_w = max(low_box.width if low_box else 0, up_box.width if up_box else 0)
+                gap = max(1, size // 14)
+                # Place upper limit at top-right and lower limit at bottom-right of integral sign
+                up_y = -max(0, up_box.height // 3) if up_box else 0
+                low_y = op_box.height - (low_box.height * 2 // 3) if low_box else op_box.height
+                min_y = min(0, up_y if up_box else 0)
+                max_y = max(op_box.height, (low_y + low_box.height) if low_box else op_box.height)
 
-            w = op_box.width + gap + lim_w
-            h = max_y - min_y
-            canvas = Image.new("L", (w, h), 0)
-            sy = -min_y
-            _max_composite(canvas, op_box.ink, (0, sy))
-            if up_box:
-                _max_composite(canvas, up_box.ink, (op_box.width + gap, up_y + sy))
-            if low_box:
-                _max_composite(canvas, low_box.ink, (op_box.width + gap, low_y + sy))
-            op_full = RenderBox(canvas, axis_y=op_box.axis_y + sy)
+                w = op_box.width + gap + lim_w
+                h = max_y - min_y
+                canvas = Image.new("L", (w, h), 0)
+                sy = -min_y
+                _max_composite(canvas, op_box.ink, (0, sy))
+                if up_box:
+                    _max_composite(canvas, up_box.ink, (op_box.width + gap, up_y + sy))
+                if low_box:
+                    _max_composite(canvas, low_box.ink, (op_box.width + gap, low_y + sy))
+                op_full = RenderBox(canvas, axis_y=op_box.axis_y + sy)
         else:
             op_full = op_box
 

@@ -8,33 +8,34 @@ Python 3-prosjekt for **stratifisert opptrening og evaluering av en egenutviklet
 
 ---
 
-## Foreløpige resultater (Iterasjon 3 — `4×96` + Lukket Self-Feedback-trening)
+## Foreløpige resultater (Iterasjon 4 — `4×96`, 1 080 strata inkl. Flerintegraler & Vektoranalyse + Self-Feedback)
 
-### 1. Hold-out testsett (3 120 usette testbilder over alle 1 040 strata)
+### 1. Hold-out testsett (3 240 usette testbilder over alle 1 080 strata)
 
-Testsettet er strengt isolert med **0 % innholdslekkasje** på tekst og matematikk (SHA-256 hash-partisjonert 70 / 15 / 15 splitt, verifisert i `audit_stratification`), og inkluderer alle 10 skrifttyper, 5 skriftstørrelser (`14–38 px`), alle 8 stilkombinasjoner (`fet`, `kursiv`, `understrek`), alle 55 greske symboler og 6 matematiske underkategorier.
+Testsettet er strengt isolert med **0 % innholdslekkasje** på tekst og matematikk (SHA-256 hash-partisjonert 70 / 15 / 15 splitt, verifisert i `audit_stratification`), og inkluderer alle 10 skrifttyper, 5 skriftstørrelser (`14–38 px`), alle 8 stilkombinasjoner (`fet`, `kursiv`, `understrek`), alle 55 greske symboler og 7 matematiske underkategorier (inkludert trippel-/firedobbelintegraler, lukkede sirkelintegraler og vektoranalyse).
 
-| Metrikk (Hold-out Test) | Iterasjon 1 (`6×48`, `stride_w=8`) | Iterasjon 2 (`4×96`, `stride_w=4`) | Iterasjon 3 (`4×96` + 6 runder Self-Feedback) | 95 % Bootstrap KI (Iterasjon 3) |
-| :--- | :---: | :---: | :---: | :---: |
-| **Exact Match (alle strata)** | 68,27 % | 74,10 % | **76,19 %** | `[74,71 %, 77,63 %]` |
-| **CER (Character Error Rate)** | 3,64 % | 3,21 % | **2,60 %** | `[2,31 %, 2,86 %]` |
-| **TER (Token Error Rate)** | 4,33 % | 3,58 % | **2,91 %** | `[2,63 %, 3,17 %]` |
-| **Normalisert Edit Similarity** | 95,21 % | 96,16 % | **96,73 %** | — |
-| **Hjelpehoder (Domene / Fet / Kursiv / Understrek)** | 99,2 / 95,8 / 94,2 / 99,9 % | 99,2 / 97,1 / 96,2 / 99,9 % | **99,3 / 97,0 / 96,2 / 99,9 %** | — |
+| Metrikk (Hold-out Test) | Iterasjon 1 (`6×48`) | Iterasjon 2 (`4×96`) | Iterasjon 3 (`4×96` + SF) | Iterasjon 4 (`4×96`, 1 080 strata + Vektoranalyse + SF) | 95 % Bootstrap KI |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **Exact Match (alle strata)** | 68,27 % | 74,10 % | 76,19 % | **77,04 %** | `[75,59 %, 78,61 %]` |
+| **CER (Character Error Rate)** | 3,64 % | 3,21 % | 2,60 % | **2,26 %** | `[2,04 %, 2,47 %]` |
+| **TER (Token Error Rate)** | 4,33 % | 3,58 % | 2,91 % | **2,76 %** | `[2,49 %, 3,01 %]` |
+| **Normalisert Edit Similarity** | 95,21 % | 96,16 % | 96,73 % | **96,85 %** | — |
+| **Hjelpehoder (Domene / Fet / Kursiv / Understrek)** | 99,2 / 95,8 / 94,2 / 99,9 % | 99,2 / 97,1 / 96,2 / 99,9 % | 99,3 / 97,0 / 96,2 / 99,9 % | **99,4 / 97,4 / 96,3 / 99,9 %** | — |
 
-#### Resultater per domene og underkategori (3 120 testbilder — Iterasjon 3)
+#### Resultater per domene og underkategori (3 240 testbilder — Iterasjon 4)
 
 | Kategori | Antall | CER | TER | Exact Match | Edit Similarity |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| **Tekst** (10 fonter × 5 str × 8 stiler) | 1 200 | **1,97 %** | **2,07 %** | **81,33 %** | 97,87 % |
-| **Gresk** (alle 55 symboler × 10 fonter × 5 str × 8 stiler) | 1 200 | **5,85 %** | **5,85 %** | 66,50 % | 95,18 % |
-| **Matematikk (samlet)** | 720 | **1,82 %** | **2,12 %** | **83,75 %** | 97,40 % |
-| └ Dobbel integral (`\iint`, `\iiint`, itererte) | 120 | **0,03 %** | **0,04 %** | **99,17 %** | 99,97 % |
-| └ Integral (`\int`, `\oint`, polynomer) | 120 | **0,39 %** | **0,32 %** | **93,33 %** | 99,62 % |
-| └ Brøk (`\frac`, deriverte, partiellderiverte) | 120 | **0,82 %** | **1,35 %** | 85,83 % | 98,34 % |
-| └ Operatorer og relasjoner (`\sum`, `\prod`, `\lim`, `\sqrt`, mengdelære) | 120 | **3,79 %** | **2,28 %** | **77,50 %** | 96,70 % |
-| └ Vektor (`\vec`, `\overrightarrow`, `\hat`, `\nabla`) | 120 | 4,89 % | 6,10 % | 76,67 % | 92,43 % |
-| └ Matrise (`2×2`, `3×3`, `2×3`, determinanter) | 120 | **1,85 %** | **3,59 %** | **70,00 %** | 97,36 % |
+| **Tekst** (10 fonter × 5 str × 8 stiler) | 1 200 | **1,90 %** | **2,00 %** | **84,00 %** | 98,13 % |
+| **Gresk** (alle 55 symboler × 10 fonter × 5 str × 8 stiler) | 1 200 | 6,08 % | 6,02 % | 64,50 % | 94,98 % |
+| **Matematikk (samlet — 7 kategorier)** | 840 | **1,31 %** | **1,92 %** | **85,00 %** | 97,70 % |
+| └ Integral (`\int`, `\oint` lukket linjeintegral) | 120 | **0,35 %** | **0,44 %** | **96,67 %** | 99,54 % |
+| └ Brøk (`\frac`, deriverte, partiellderiverte) | 120 | **0,29 %** | **0,41 %** | **95,00 %** | 99,50 % |
+| └ Flerintegraler (`\iint`, `\iiint`, `\iiiint`, `\idotsint`, `\oiint`, `\oiiint`) | 120 | **0,24 %** | **0,33 %** | **93,33 %** | 99,64 % |
+| └ Vektoranalyse (`vector_calculus`: Stokes, Gauss, Green, grad/div/curl/rot, Laplace, Maxwell) | 120 | **0,41 %** | **0,62 %** | **87,50 %** | 98,99 % |
+| └ Vektor (`\vec`, `\overrightarrow`, `\hat`, `\nabla`) | 120 | **1,02 %** | **2,00 %** | **82,50 %** | 96,45 % |
+| └ Operatorer og relasjoner (`\sum`, `\prod`, `\lim`, `\sqrt`, mengdelære) | 120 | 4,66 % | 4,26 % | 74,17 % | 93,82 % |
+| └ Matrise (`2×2`, `3×3`, `2×3`, determinanter) | 120 | 2,92 % | 5,51 % | 65,83 % | 95,94 % |
 
 #### Resultater per skriftstørrelse (på tvers av alle domener og 8 stiler)
 
@@ -95,7 +96,7 @@ Siden dette er **nettopp påbegynt arbeid**, har løsningen flere tydelige begre
   - Pluss **KaTeX Computer Modern** (`KaTeX_Main`, `KaTeX_Math-Italic`, `KaTeX_Size2`, *SIL OFL 1.1*) og `fontTools`-verifisert glyf-fallback (**0 manglende bokser / tofu**).
 - **Alle $2^3 = 8$ kombinasjoner av fet, kursiv og understrek** på tvers av 5 skriftstørrelser (`14, 18, 24, 30, 38 px`).
 - **Alle 55 greske symboler** (24 store `Α–Ω`, 25 små inkl. slutt-sigma `α–ω, ς`, samt 6 matematiske varianter `ϵ, ϑ, ϕ, ϖ, ϱ, ϰ`) på tvers av fonter, størrelser og alle 8 stiler.
-- **6 kategorier 2D-matematikk** (integral, dobbel/trippel/kurveintegral, matriser, vektorer, brøker og operatorer/relasjoner) på tvers av størrelser og alle 8 stiler.
+- **7 kategorier 2D-matematikk** (enkelt-/kurveintegral `\int`/`\oint`, flerintegraler `\iint`/`\iiint`/`\iiiint`/`\idotsint` + lukkede sirkelintegraler `\oiint`/`\oiiint`, vektoranalyse [Stokes, Gauss, Green, gradient, divergens, curl/rot, Laplace, Maxwell, Jacobi], matriser, vektorer, brøker og operatorer/relasjoner) på tvers av størrelser og alle 8 stiler.
 - **2D CNN (`4×96`, `stride_w = 4`) + Transformer Encoder-Decoder** med hjelpehoder for domene, skrifttype og stil (`fet`, `kursiv`, `understrek`).
 - **Dokument-layoutsegmentering (`layout.py`)** med fjerning av vindusrammer, linje-/avsnittsdeteksjon, tab-/listesplitting (`1.`, `2.`, `•`, `-`, `a)`), balansert DP-ordoppdeling og sentrert matteformel-deteksjon.
 - **Windows Tkinter Test-GUI (`run_gui.py` / `start_ocr_gui.bat`)** med direkte `Ctrl+V`-innliming fra utklippstavlen (`Win+Shift+S`), mørk-modus auto-invertering, layout-overlegg og beam search.
@@ -106,7 +107,7 @@ Siden dette er **nettopp påbegynt arbeid**, har løsningen flere tydelige begre
 
 ---
 
-## Stratifisert treningsmetodikk (1 040 fine strata)
+## Stratifisert treningsmetodikk (1 080 fine strata)
 
 Datasettet bygges med streng **70 % treningsdata / 15 % verifiseringsdata (validering) / 15 % testdata** innenfor hvert eneste stratum:
 
@@ -114,8 +115,8 @@ Datasettet bygges med streng **70 % treningsdata / 15 % verifiseringsdata (valid
 | :--- | :--- | :---: |
 | **Tekst** | `text\|<font>\|sz<størrelse>\|b<0/1>_i<0/1>_u<0/1>` | $10 \times 5 \times 8 = 400$ |
 | **Greske symboler** | `greek\|<font>\|sz<størrelse>\|b<0/1>_i<0/1>_u<0/1>` | $10 \times 5 \times 8 = 400$ |
-| **Matematikk** | `math\|<underkategori>\|sz<størrelse>\|b<0/1>_i<0/1>_u<0/1>` | $6 \times 5 \times 8 = 240$ |
-| **Totalt** | Alle 10 fonter, 5 størrelser, 8 stiler, gresk og 2D-matte | **1 040 strata** |
+| **Matematikk** | `math\|<underkategori>\|sz<størrelse>\|b<0/1>_i<0/1>_u<0/1>` | $7 \times 5 \times 8 = 280$ |
+| **Totalt** | Alle 10 fonter, 5 størrelser, 8 stiler, gresk og 2D-matte | **1 080 strata** |
 
 - **Zero leakage:** Tekst- og matteuttrykk partisjoneres deterministisk via SHA-256 hash-bøtter (70/15/15) og revideres automatisk i `audit_stratification()`.
 - **Treningsisolert preprosessering:** Tokeniserer-vokabular (`OCRTokenizer.fit`) og pikselnormalisering beregnes utelukkende på treningssplitten.

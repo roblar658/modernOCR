@@ -19,11 +19,20 @@ def test_tokenizer_atomic_latex_and_greek_roundtrip():
         "Fysikk 2026 ÆØÅæøå",
         "Αα Ββ ΓΔΘΛΞΠΣΦΨΩ αβγδεζηθικλμνξοπρςστυφχψω ϵϑϕϖϱϰ",
         r"\iint_{D} f(x,y) dx dy",
+        r"\iiiint_{W} f(x,y,z,t) dx dy dz dt",
+        r"\idotsint_{\Omega} f dV",
+        r"\iint_{S} (\nabla \times \vec{F}) \cdot d\vec{S} = \oint_{\partial S} \vec{F} \cdot d\vec{r}",
+        r"\iiint_{V} (\nabla \cdot \vec{F}) dV = \oiint_{\partial V} \vec{F} \cdot d\vec{S}",
+        r"\oiiint_{V} \rho dV",
         r"\begin{pmatrix} 1 & 2 \\ 3 & 4 \end{pmatrix}",
         r"\frac{\partial f}{\partial x} + \vec{v}",
     ]
     tok = OCRTokenizer.fit(samples)
     assert r"\iint" in tok.token_to_id
+    assert r"\iiiint" in tok.token_to_id
+    assert r"\oiint" in tok.token_to_id
+    assert r"\oiiint" in tok.token_to_id
+    assert r"\idotsint" in tok.token_to_id
     assert r"\begin{pmatrix}" in tok.token_to_id
     assert r"\frac" in tok.token_to_id
     assert r"\vec" in tok.token_to_id
