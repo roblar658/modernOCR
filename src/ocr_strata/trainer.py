@@ -78,6 +78,57 @@ def _compute_loss(
     return total, float(seq_loss.item()), float(aux_loss.item())
 
 
+def _build_decoder_guards(tokenizer: OCRTokenizer) -> Tuple[Dict[int, int], set]:
+    """Build structural LaTeX guards preventing unmatched `\\end{...}` repetition loops."""
+    t2i = tokenizer.token_to_id
+    end_to_begin: Dict[int, int] = {}
+    no_repeat: set = set()
+    structural = {r"\\", "&", r"\frac", r"\sqrt", r"\sum", r"\prod", r"\lim", r"\left", r"\right"}
+    for tok, tid in t2i.items():
+        if tok.startswith(r"\end{"):
+            b_tok = r"\begin{" + tok[5:]
+            if b_tok in t2i:
+                end_to_begin[tid] = t2i[b_tok]
+            no_repeat.add(tid)
+        elif tok.startswith(r"\begin{") or tok in structural:
+            no_repeat.add(tid)
+    return end_to_begin, no_repeat
+
+
+def _sanitize_ocr_latex(text: str) -> str:
+    """Strip unmatched stray `\\end{...}` tags if any slip through decoding."""
+    if r"\end{" not in text:
+        return text
+    out: List[str] = []
+    open_envs: List[str] = []
+    i = 0
+    n = len(text)
+    while i < n:
+        if text.startswith(r"\begin{", i):
+            cb = text.find("}", i + 7)
+            if cb != -1:
+                open_envs.append(text[i + 7 : cb])
+                out.append(text[i : cb + 1])
+                i = cb + 1
+                continue
+        if text.startswith(r"\end{", i):
+            cb = text.find("}", i + 5)
+            if cb != -1:
+                name = text[i + 5 : cb]
+                if name in open_envs:
+                    idx = len(open_envs) - 1 - open_envs[::-1].index(name)
+                    del open_envs[idx:]
+                    out.append(text[i : cb + 1])
+                i = cb + 1
+                continue
+        out.append(text[i])
+        i += 1
+    cleaned = "".join(out)
+    while "  " in cleaned:
+        cleaned = cleaned.replace("  ", " ")
+    return cleaned.strip()
+
+
 @torch.no_grad()
 def predict_dataset(
     model: StratifiedOCRModel,
@@ -93,6 +144,7 @@ def predict_dataset(
     items: List[PredictionItem] = []
     amp_enabled = use_amp and device.type == "cuda"
     dtype = _amp_dtype(device)
+    end_to_begin, no_repeat = _build_decoder_guards(tokenizer)
 
     for batch in tqdm(loader, desc="Decoding OCR", leave=False, disable=not show_progress):
         images = batch["images"].to(device, non_blocking=True)
@@ -103,6 +155,8 @@ def predict_dataset(
                 bos_id=tokenizer.bos_id,
                 eos_id=tokenizer.eos_id,
                 max_len=max_decode_len,
+                end_to_begin_ids=end_to_begin,
+                no_repeat_ids=no_repeat,
             )
 
         pred_ids_cpu = pred_ids.cpu().tolist()
@@ -283,6 +337,19 @@ def train_stratified_ocr(
         pin_memory=(device.type == "cuda"),
         collate_fn=collate,
     )
+
+    if resume_from is not None:
+        base_preds = predict_dataset(
+            model, val_loader, tokenizer, device, use_amp=train_cfg.use_amp, max_decode_len=max_val_decode_len
+        )
+        base_rep = evaluate_stratified_predictions(base_preds, split_name="val", n_bootstrap=30)
+        base_ov = base_rep["overall"]
+        best_val_ter = float(base_ov["ter"])
+        print(
+            f"Resumed baseline on current val split: "
+            f"val_TER={best_val_ter:.4f} val_CER={float(base_ov['cer']):.4f} "
+            f"val_EM={float(base_ov['exact_match']):.4f}"
+        )
 
     # 3. Initialize optimizer, warmup+cosine scheduler, AMP scaler
     optimizer = torch.optim.AdamW(
@@ -699,17 +766,29 @@ def infer_pil_image(
 
     amp_enabled = device.type == "cuda"
     amp_dt = _amp_dtype(device)
+    end_to_begin, no_repeat = _build_decoder_guards(tokenizer)
     with torch.amp.autocast(device_type=device.type, dtype=amp_dt, enabled=amp_enabled):
         if beam_size > 1:
             seq_ids, aux = model.beam_search_decode(
-                tensor, bos_id=tokenizer.bos_id, eos_id=tokenizer.eos_id, beam_size=beam_size
+                tensor,
+                bos_id=tokenizer.bos_id,
+                eos_id=tokenizer.eos_id,
+                beam_size=beam_size,
+                end_to_begin_ids=end_to_begin,
+                no_repeat_ids=no_repeat,
             )
         else:
-            ids_t, aux = model.greedy_decode(tensor, bos_id=tokenizer.bos_id, eos_id=tokenizer.eos_id)
+            ids_t, aux = model.greedy_decode(
+                tensor,
+                bos_id=tokenizer.bos_id,
+                eos_id=tokenizer.eos_id,
+                end_to_begin_ids=end_to_begin,
+                no_repeat_ids=no_repeat,
+            )
             seq_ids = ids_t[0].cpu().tolist()
 
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
-    text = tokenizer.decode(seq_ids, stop_at_eos=True)
+    text = _sanitize_ocr_latex(tokenizer.decode(seq_ids, stop_at_eos=True))
     result: Dict[str, object] = {
         "text": text,
         "inference_ms": round(elapsed_ms, 1),
@@ -815,19 +894,26 @@ def infer_document_image(
 
     amp_enabled = device.type == "cuda"
     amp_dt = _amp_dtype(device)
+    end_to_begin, no_repeat = _build_decoder_guards(tokenizer)
 
     if beam_size <= 1:
         # Fast single GPU batch decode across ALL chunks simultaneously
         batch_t = torch.stack(tensors, dim=0).to(device)
         with torch.amp.autocast(device_type=device.type, dtype=amp_dt, enabled=amp_enabled):
-            pred_ids, aux = model.greedy_decode(batch_t, bos_id=tokenizer.bos_id, eos_id=tokenizer.eos_id)
+            pred_ids, aux = model.greedy_decode(
+                batch_t,
+                bos_id=tokenizer.bos_id,
+                eos_id=tokenizer.eos_id,
+                end_to_begin_ids=end_to_begin,
+                no_repeat_ids=no_repeat,
+            )
         pred_ids_cpu = pred_ids.cpu().tolist()
         dom_preds = aux["domain_logits"].argmax(dim=-1).cpu().tolist() if "domain_logits" in aux else None
         font_preds = aux["font_logits"].argmax(dim=-1).cpu().tolist() if "font_logits" in aux else None
         style_probs = torch.sigmoid(aux["style_logits"]).float().cpu().tolist() if "style_logits" in aux else None
 
         for i, ch in enumerate(chunks):
-            txt = tokenizer.decode(pred_ids_cpu[i], stop_at_eos=True).strip()
+            txt = _sanitize_ocr_latex(tokenizer.decode(pred_ids_cpu[i], stop_at_eos=True).strip())
             entry: Dict[str, object] = {
                 "index": i + 1,
                 "line_index": ch.line_index,
@@ -856,9 +942,14 @@ def infer_document_image(
             t_in = tensors[i].unsqueeze(0).to(device)
             with torch.amp.autocast(device_type=device.type, dtype=amp_dt, enabled=amp_enabled):
                 seq_ids, aux = model.beam_search_decode(
-                    t_in, bos_id=tokenizer.bos_id, eos_id=tokenizer.eos_id, beam_size=beam_size
+                    t_in,
+                    bos_id=tokenizer.bos_id,
+                    eos_id=tokenizer.eos_id,
+                    beam_size=beam_size,
+                    end_to_begin_ids=end_to_begin,
+                    no_repeat_ids=no_repeat,
                 )
-            txt = tokenizer.decode(seq_ids, stop_at_eos=True).strip()
+            txt = _sanitize_ocr_latex(tokenizer.decode(seq_ids, stop_at_eos=True).strip())
             entry = {
                 "index": i + 1,
                 "line_index": ch.line_index,

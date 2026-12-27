@@ -99,3 +99,28 @@ def test_greek_samples_render_across_all_55_symbols():
             img = renderer.render_text(content.target_text, "DejaVuSans", 20, StyleSpec(True, True, True))
         assert _ink_amount(img) > 200.0
     assert len(seen) >= 55
+
+
+def test_katex_greek_uses_math_italic_and_integral_limits_tuck():
+    fm = FontManager(PROJECT_ROOT / "fonts")
+    if fm.has_katex:
+        var_pi, sb, si = fm.resolve_char_font("π", "KaTeX", bold=False, italic=False)
+        assert var_pi.path.name == "KaTeX_Math-Italic.ttf", f"Expected KaTeX_Math-Italic for π, got {var_pi.path.name}"
+        assert not sb and not si
+
+    # Verify matrix function with compound cells and named definite integral render cleanly
+    renderer = SampleRenderer(fm, image_height=96, image_width=384)
+    from ocr_strata.math_renderer import Script
+    mat_fn = Seq((
+        Sym("A(t)", force_italic=True),
+        Sym("="),
+        Matrix((
+            (Sym("2t"), Script(Sym("e"), sup=Sym("3t"))),
+            (Sym("cos(t)", latex=r"\cos(t)"), Frac(Sym("1"), Sym("t+1"))),
+        ), delim="pmatrix"),
+    ))
+    int_fn = Seq((Sym("I", force_italic=True), Sym("="), Integral("int", lower=Sym("0"), upper=Sym("π"), body=Seq((Sym("A(t)"), Sym("dt"))))))
+    for node in (mat_fn, int_fn):
+        img = renderer.render_math(node, "KaTeX" if fm.has_katex else "NotoSerif", size=22, style=StyleSpec(False, False, False))
+        assert img.size == (384, 96)
+        assert _ink_amount(img) > 500.0

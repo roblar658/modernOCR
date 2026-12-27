@@ -141,11 +141,17 @@ class FontManager:
         if cp in primary.codepoints:
             return primary, False, False
 
-        # For KaTeX math italic, non-letter glyphs (digits, parens, +, −) live in KaTeX_Main-Regular/Bold
-        if family_slug == KATEX_MAIN_FONT.slug and (bold, False) in self._katex_variants:
-            km_up = self._katex_variants[(bold, False)]
-            if cp in km_up.codepoints:
-                return km_up, False, False
+        # For KaTeX math:
+        #   - When italic=True, digits/parens/operators live in KaTeX_Main-Regular/Bold
+        #   - When italic=False, lowercase Greek (π, α, β, λ, θ, ω, ...) lives in KaTeX_Math-Italic/BoldItalic
+        if family_slug == KATEX_MAIN_FONT.slug:
+            alt_katex = self._katex_variants.get((bold, not italic))
+            if alt_katex is not None and cp in alt_katex.codepoints:
+                return alt_katex, False, False
+            # Prefer serif STIXGeneral over sans-serif DejaVuSans for KaTeX math symbols
+            stix_exact = self._fallback_math.get((bold, italic))
+            if stix_exact is not None and cp in stix_exact.codepoints:
+                return stix_exact, False, False
 
         dejavu = self._variants[("DejaVuSans", bold, italic)]
         if cp in dejavu.codepoints:

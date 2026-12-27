@@ -187,11 +187,11 @@ def build_stratified_dataset(
                 subcategory=subcategory, split=split, rng=rng, idx=global_domain_idx
             )
             assert content.math_node is not None
-            # Render ~35% of math samples with authentic KaTeX Computer Modern (SIL OFL) when available
-            # so cursive TeX math glyphs (especially italic x vs s and serif digits 3 vs 9) are learned natively
+            # Render ~40% of math samples with authentic KaTeX Computer Modern (SIL OFL) when available
+            # so cursive TeX math glyphs (especially italic x vs s, italic π, and serif digits 3 vs 9) are learned natively
             render_font = (
                 KATEX_MAIN_FONT.slug
-                if (fm.has_katex and (global_domain_idx % 3 == 0))
+                if (fm.has_katex and (global_domain_idx % 5 in (0, 2)))
                 else font
             )
             img = renderer.render_math(

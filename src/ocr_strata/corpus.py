@@ -343,6 +343,8 @@ def _build_inline_math_prose_node(split: str, rng: random.Random) -> MathNode:
       - `\\det(A) og den`
       - `inverse matrisen A^{-1}.`
       - `egenverdiene λ og`
+      - `t = 0 til t = π:`, `fra x = 0 til x = 1:`
+      - `(x ≥ 0, y ≥ 0, z ≥ 0)`, `x = 0, y = 0, z = 0`
       - `1. Grunnleggende`, `2. Egenverdier`, `regning (2×2)`
     """
     words = _SPLIT_WORDS[split]
@@ -354,7 +356,7 @@ def _build_inline_math_prose_node(split: str, rng: random.Random) -> MathNode:
         m2 = "B" if m1 != "B" else "A"
     g = rng.choice(["λ", "α", "β", "θ", "ω", "μ", "π", "φ"])
     kf = "KaTeX"
-    kind = rng.randrange(8)
+    kind = rng.randrange(12)
 
     if kind == 0:
         # Matrix product in prose: A \cdot B og B \cdot A
@@ -435,6 +437,81 @@ def _build_inline_math_prose_node(split: str, rng: random.Random) -> MathNode:
         d1 = rng.choice(["2", "3", "4", "n"])
         d2 = rng.choice(["2", "3", "4", "m"])
         return Sym(f"{w1} ({d1}×{d2})")
+    if kind in (7, 8):
+        # Inline KaTeX definite-integral / interval bounds mixed with Norwegian prose:
+        # e.g. `t = 0 til t = π:`, `fra x = 0 til x = 1:`, `fra t = a til t = b:`, `t = 0 til t = 2π:`
+        v = rng.choice(["t", "t", "x", "x", "y", "s", "u", "θ"])
+        lo = rng.choice(["0", "0", "1", "-1", "a", "2"])
+        hi = rng.choice(["π", "π", "2π", "1", "2", "3", "4", "b", "n", "∞"])
+        conj = rng.choice(["til", "til", "og", "mot"])
+        punct = rng.choice([":", ":", ".", ",", ""])
+        lead = rng.choice(["", "", "fra", "for", "mellom"])
+        lo_disp = f"−{lo[1:]}" if lo.startswith("-") else lo
+        lo_node = Sym(lo_disp, latex=lo, force_font=kf, force_italic=lo.isalpha())
+        if hi == "2π":
+            hi_node: MathNode = Seq(
+                (Sym("2", force_font=kf, force_italic=False), Sym("π", force_font=kf, force_italic=True)),
+                spacing_ratio=0.02,
+                latex_sep="",
+            )
+        elif hi == "∞":
+            hi_node = Sym("∞", latex=r"\infty", force_font=kf, force_italic=False)
+        else:
+            hi_node = Sym(hi, force_font=kf, force_italic=(hi.isalpha() or hi in ("π", "α", "β")))
+        eq1 = Seq(
+            (Sym(v, force_font=kf, force_italic=True), Sym("=", force_font=kf, force_italic=False), lo_node),
+            spacing_ratio=0.14,
+        )
+        eq2_core = Seq(
+            (Sym(v, force_font=kf, force_italic=True), Sym("=", force_font=kf, force_italic=False), hi_node),
+            spacing_ratio=0.14,
+        )
+        eq2: MathNode = (
+            Seq((eq2_core, Sym(punct)), spacing_ratio=0.03, latex_sep="") if punct else eq2_core
+        )
+        if lead:
+            return Seq((Sym(lead), eq1, Sym(conj), eq2), spacing_ratio=0.16)
+        return Seq((eq1, Sym(conj), eq2), spacing_ratio=0.16)
+    if kind == 9:
+        # Inline KaTeX coordinate equations / inequalities in prose:
+        # `(x ≥ 0, y ≥ 0, z ≥ 0)`, `x = 0, y = 0, z = 0`, `R = 2, altså`, `y + z = 2 og`
+        sub_c = rng.randrange(3)
+        if sub_c == 0:
+            rel = rng.choice(["≥", "≤", "="])
+            bound = rng.choice(["0", "1", "2"])
+            p1 = Seq((Sym("x", force_font=kf, force_italic=True), Sym(rel, force_font=kf, force_italic=False), Sym(bound, force_font=kf, force_italic=False)), spacing_ratio=0.12)
+            p2 = Seq((Sym("y", force_font=kf, force_italic=True), Sym(rel, force_font=kf, force_italic=False), Sym(bound, force_font=kf, force_italic=False)), spacing_ratio=0.12)
+            p1c = Seq((p1, Sym(",", force_font=kf, force_italic=False)), spacing_ratio=0.02, latex_sep="")
+            if rng.random() < 0.55:
+                p2c = Seq((p2, Sym(",", force_font=kf, force_italic=False)), spacing_ratio=0.02, latex_sep="")
+                p3 = Seq((Sym("z", force_font=kf, force_italic=True), Sym(rel, force_font=kf, force_italic=False), Sym(bound, force_font=kf, force_italic=False)), spacing_ratio=0.12)
+                return Seq((p1c, p2c, p3), spacing_ratio=0.18)
+            return Seq((p1c, p2), spacing_ratio=0.18)
+        if sub_c == 1:
+            sym_v = rng.choice(["R", "r", "k", "n", "t", "x"])
+            val = rng.choice(["1", "2", "3", "4", "π", "0"])
+            eq_n = Seq(
+                (Sym(sym_v, force_font=kf, force_italic=True), Sym("=", force_font=kf, force_italic=False), Sym(val, force_font=kf, force_italic=(val == "π"))),
+                spacing_ratio=0.14,
+            )
+            return Seq((Sym(w1[:10]), eq_n, Sym(rng.choice(["og", "for", "i", "med"]))), spacing_ratio=0.16)
+        v1, v2 = rng.choice([("x", "y"), ("y", "z"), ("x", "z")])
+        rhs = str(rng.randint(1, 9))
+        eq_p = Seq(
+            (Sym(v1, force_font=kf, force_italic=True), Sym("+", force_font=kf, force_italic=False), Sym(v2, force_font=kf, force_italic=True), Sym("=", force_font=kf, force_italic=False), Sym(rhs, force_font=kf, force_italic=False)),
+            spacing_ratio=0.12,
+        )
+        return Seq((Sym(rng.choice(["planet", "linjen", "der", "for"])), eq_p), spacing_ratio=0.16)
+    if kind == 10:
+        # Inline function / matrix notation in prose: `matrisen A(t) for`, `integralet av f(x)`, `området D i`
+        v = rng.choice(["t", "x", "s", "y"])
+        fn = rng.choice(["A", "B", "M", "F", "f", "g"])
+        fn_call = Seq(
+            (Sym(fn, force_font=kf, force_italic=True), Sym("(", force_font=kf, force_italic=False), Sym(v, force_font=kf, force_italic=True), Sym(")", force_font=kf, force_italic=False)),
+            spacing_ratio=0.02,
+            latex_sep="",
+        )
+        return Seq((Sym(w1[:11]), fn_call, Sym(rng.choice(["for", "og", "på", "ved"]))), spacing_ratio=0.16)
 
     # Inline scalar-matrix linear combination: `2A - B`, `3A + 2B`, `A - 2B`
     c1 = rng.choice(["", "2", "3", "4", "5"])
@@ -617,56 +694,79 @@ def _build_polynomial_expr(v: str, rng: random.Random, katex_mixed: bool) -> Mat
     )
 
 
+def _fn_call_node(fn: str, var: str, katex_mixed: bool, upright_fn: bool = False, fn_latex: Optional[str] = None) -> MathNode:
+    """Build crisp KaTeX-authentic function call like `A(t)`, `f(x)`, or `\\cos(t)`."""
+    fn_sym = Sym(fn, latex=fn_latex, force_italic=False if (upright_fn or katex_mixed and upright_fn) else (True if katex_mixed else None))
+    return Seq(
+        (fn_sym, _num_sym("(", katex_mixed), _var_sym(var, katex_mixed), _num_sym(")", katex_mixed)),
+        spacing_ratio=0.02,
+        latex_sep="",
+    )
+
+
+def _build_limit_node(val: str, katex_mixed: bool) -> MathNode:
+    if val == "∞":
+        return Sym("∞", latex=r"\infty", force_italic=False if katex_mixed else None)
+    if val == "-∞":
+        return Sym("−∞", latex=r"-\infty", force_italic=False if katex_mixed else None)
+    if val == "2π":
+        return Seq((_num_sym("2", katex_mixed), Sym("π", force_italic=True if katex_mixed else None)), spacing_ratio=0.02, latex_sep="")
+    if val.startswith("-") and val[1:].isdigit():
+        return Sym(f"−{val[1:]}", latex=val, force_italic=False if katex_mixed else None)
+    if val.isdigit():
+        return _num_sym(val, katex_mixed)
+    return Sym(val, force_italic=True if katex_mixed else None)
+
+
 def _build_integral_node(rng: random.Random) -> MathNode:
     v = rng.choice(_POLY_VARS)
     c = rng.choice(_COEFFS)
-    katex_mixed = rng.random() < 0.55
-    variant = rng.randrange(10)
+    katex_mixed = rng.random() < 0.65
+    variant = rng.randrange(14)
 
-    if variant in (0, 1, 2):
+    if variant in (0, 1):
         # Indefinite parenthesized polynomial integral: \int (3x^{2} - 4x + 5) dx  (and s-contrast!)
         poly = _build_polynomial_expr(v, rng, katex_mixed=katex_mixed)
         diff = _var_sym(f"d{v}", katex_mixed)
         body = Seq((poly, diff), spacing_ratio=0.16)
         return Integral("int", body=body)
-    if variant == 3:
+    if variant == 2:
         # Definite parenthesized polynomial integral: \int_{0}^{2} (3x^{2} - 4x + 5) dx
         lo = rng.choice(["0", "1", "-1", "a"])
-        hi = rng.choice(["1", "2", "3", "b"])
+        hi = rng.choice(["1", "2", "3", "b", "π"])
         poly = _build_polynomial_expr(v, rng, katex_mixed=katex_mixed)
         body = Seq((poly, _var_sym(f"d{v}", katex_mixed)), spacing_ratio=0.16)
-        return Integral("int", lower=_num_sym(lo, katex_mixed), upper=_num_sym(hi, katex_mixed), body=body)
-    if variant == 4:
+        return Integral("int", lower=_build_limit_node(lo, katex_mixed), upper=_build_limit_node(hi, katex_mixed), body=body)
+    if variant == 3:
         # Definite power integral: \int_{a}^{b} x^{n} dx
         lo = rng.choice(["0", "1", "a", "-1"])
         hi = rng.choice(["1", "2", "b", "π", "n"])
         p = rng.choice(["2", "3", "n", "k"])
-        body = Seq((Script(_var_sym(v, katex_mixed), sup=Sym(p)), _var_sym(f"d{v}", katex_mixed)))
-        return Integral("int", lower=Sym(lo), upper=Sym(hi), body=body)
-    if variant == 5:
-        # Indefinite function integral: \int f(x) dx
-        fn = rng.choice(["f", "g", "h", "p"])
-        body = Seq((Sym(f"{fn}({v})"), _var_sym(f"d{v}", katex_mixed)))
+        body = Seq((Script(_var_sym(v, katex_mixed), sup=_num_sym(p, katex_mixed) if p.isdigit() else _var_sym(p, katex_mixed)), _var_sym(f"d{v}", katex_mixed)))
+        return Integral("int", lower=_build_limit_node(lo, katex_mixed), upper=_build_limit_node(hi, katex_mixed), body=body)
+    if variant == 4:
+        # Indefinite function integral: \int f(x) dx or \int A(t) dt
+        fn = rng.choice(["f", "g", "h", "p", "A", "B", "M"])
+        body = Seq((_fn_call_node(fn, v, katex_mixed), _var_sym(f"d{v}", katex_mixed)), spacing_ratio=0.16)
         return Integral("int", body=body)
-    if variant == 6:
-        # Trig / log definite integral: \int_{0}^{\pi} \sin(x) dx
+    if variant == 5:
+        # Trig / log definite integral: \int_{0}^{π} \sin(x) dx
         disp, ltx = rng.choice(_TRIG)
         lo = rng.choice(["0", "1", "a"])
-        hi = rng.choice(["π", "b", "∞"])
-        hi_node = Sym("∞", latex=r"\infty") if hi == "∞" else Sym(hi)
-        body = Seq((Sym(disp, latex=ltx), Sym(f"({v})"), _var_sym(f"d{v}", katex_mixed)), spacing_ratio=0.06)
-        return Integral("int", lower=Sym(lo), upper=hi_node, body=body)
-    if variant == 7:
+        hi = rng.choice(["π", "2π", "b", "∞"])
+        body = Seq((_fn_call_node(disp, v, katex_mixed, upright_fn=True, fn_latex=ltx), _var_sym(f"d{v}", katex_mixed)), spacing_ratio=0.14)
+        return Integral("int", lower=_build_limit_node(lo, katex_mixed), upper=_build_limit_node(hi, katex_mixed), body=body)
+    if variant == 6:
         # Gaussian / exponential integral: \int_{-\infty}^{\infty} e^{-x^{2}} dx
-        exp_node = Script(Sym("e"), sup=Seq((_minus_sym(rng), Script(_var_sym(v, katex_mixed), sup=Sym("2"))), spacing_ratio=0.04, latex_sep=""))
+        exp_node = Script(_var_sym("e", katex_mixed), sup=Seq((_minus_sym(rng), Script(_var_sym(v, katex_mixed), sup=_num_sym("2", katex_mixed))), spacing_ratio=0.04, latex_sep=""))
         body = Seq((exp_node, _var_sym(f"d{v}", katex_mixed)))
         return Integral(
             "int",
-            lower=Sym("-∞", latex=r"-\infty"),
-            upper=Sym("∞", latex=r"\infty"),
+            lower=_build_limit_node("-∞", katex_mixed),
+            upper=_build_limit_node("∞", katex_mixed),
             body=body,
         )
-    if variant == 8:
+    if variant == 7:
         # Closed line/contour integral (with circle): \oint_{C} f(z) dz, \oint_{\partial S} \vec{F} \cdot d\vec{r}
         below = rng.random() < 0.45
         comp = True if rng.random() < 0.45 else None
@@ -686,12 +786,71 @@ def _build_integral_node(rng: random.Random) -> MathNode:
             p, q = rng.choice([("P", "Q"), ("M", "N"), ("f", "g")])
             body = Seq((Sym("("), Sym(f"{p} dx"), Sym("+"), Sym(f"{q} dy"), Sym(")")), spacing_ratio=0.08)
         return Integral("oint", lower=lower_n, body=body, limits_below=below, composite=comp)
+    if variant in (8, 9, 10):
+        # Named definite matrix / function integral: e.g. `I = \int_{0}^{π} A(t) dt`, `J = \int_{a}^{b} f(x) dx`
+        lhs = rng.choice(["I", "I", "I", "J", "V", "A", "K", "S"])
+        fn = rng.choice(["A", "A", "B", "M", "F", "G", "f", "g", "h", "u"])
+        tv = rng.choice(["t", "t", "x", "s", "u"])
+        lo = rng.choice(["0", "0", "1", "-1", "a"])
+        hi = rng.choice(["π", "π", "2π", "1", "2", "b", "n", "∞"])
+        integ = Integral(
+            "int",
+            lower=_build_limit_node(lo, katex_mixed),
+            upper=_build_limit_node(hi, katex_mixed),
+            body=Seq((_fn_call_node(fn, tv, katex_mixed), _var_sym(f"d{tv}", katex_mixed)), spacing_ratio=0.16),
+        )
+        return Seq((_var_sym(lhs, katex_mixed), _num_sym("=", katex_mixed), integ), spacing_ratio=0.16)
+    if variant == 11:
+        # Unnamed definite matrix / function integral: `\int_{0}^{π} A(t) dt`, `\int_{a}^{b} M(s) ds`
+        fn = rng.choice(["A", "B", "M", "F", "f", "g", "p"])
+        tv = rng.choice(["t", "t", "x", "s", "u"])
+        lo = rng.choice(["0", "1", "a", "-1"])
+        hi = rng.choice(["π", "2π", "1", "2", "b", "∞"])
+        return Integral(
+            "int",
+            lower=_build_limit_node(lo, katex_mixed),
+            upper=_build_limit_node(hi, katex_mixed),
+            body=Seq((_fn_call_node(fn, tv, katex_mixed), _var_sym(f"d{tv}", katex_mixed)), spacing_ratio=0.16),
+        )
+    if variant == 12:
+        # Named definite trig / exponential / fraction integral: `I = \int_{0}^{π} \cos(t) dt`, `I = \int_{0}^{1} e^{3t} dt`
+        lhs = rng.choice(["I", "I", "J", "K"])
+        tv = rng.choice(["t", "x", "u"])
+        lo = rng.choice(["0", "1", "a"])
+        hi = rng.choice(["π", "1", "2", "b", "∞"])
+        sub_k = rng.randrange(3)
+        if sub_k == 0:
+            disp, ltx = rng.choice(_TRIG)
+            expr: MathNode = _fn_call_node(disp, tv, katex_mixed, upright_fn=True, fn_latex=ltx)
+        elif sub_k == 1:
+            k = rng.choice(["2", "3", "-2", ""])
+            sup_n: MathNode = (
+                Seq((_build_limit_node(k, katex_mixed), _var_sym(tv, katex_mixed)), spacing_ratio=0.02, latex_sep="")
+                if k
+                else _var_sym(tv, katex_mixed)
+            )
+            expr = Script(_var_sym("e", katex_mixed), sup=sup_n)
+        else:
+            m = str(rng.randint(1, 5))
+            den = Seq((_var_sym(tv, katex_mixed), _num_sym("+", katex_mixed), _num_sym(m, katex_mixed)), spacing_ratio=0.06, latex_sep="")
+            expr = Frac(_num_sym("1", katex_mixed), den)
+        integ = Integral(
+            "int",
+            lower=_build_limit_node(lo, katex_mixed),
+            upper=_build_limit_node(hi, katex_mixed),
+            body=Seq((expr, _var_sym(f"d{tv}", katex_mixed)), spacing_ratio=0.16),
+        )
+        return Seq((_var_sym(lhs, katex_mixed), _num_sym("=", katex_mixed), integ), spacing_ratio=0.16)
 
-    # Integral of a fraction: \int_{1}^{n} \frac{1}{x} dx
+    # Integral of a fraction: \int_{1}^{n} \frac{1}{x} dx or \int_{0}^{2} \frac{1}{t+1} dt
     lo = rng.choice(["1", "a", "0"])
-    hi = rng.choice(["b", "n", c])
-    body = Seq((Frac(Sym("1"), _var_sym(v, katex_mixed)), _var_sym(f"d{v}", katex_mixed)))
-    return Integral("int", lower=Sym(lo), upper=Sym(hi), body=body)
+    hi = rng.choice(["b", "n", "π", c])
+    if rng.random() < 0.5:
+        den_f: MathNode = Seq((_var_sym(v, katex_mixed), _num_sym("+", katex_mixed), _num_sym(str(rng.randint(1, 4)), katex_mixed)), spacing_ratio=0.06, latex_sep="")
+    else:
+        den_f = _var_sym(v, katex_mixed)
+    body = Seq((Frac(_num_sym("1", katex_mixed), den_f), _var_sym(f"d{v}", katex_mixed)))
+    return Integral("int", lower=_build_limit_node(lo, katex_mixed), upper=_build_limit_node(hi, katex_mixed), body=body)
 
 
 def _build_double_integral_node(rng: random.Random) -> MathNode:
@@ -952,10 +1111,74 @@ def _cell_atom(rng: random.Random) -> MathNode:
     return Script(Sym(base), sub=Sym(sub))
 
 
+def _func_cell_expr(v: str, rng: random.Random, katex_mixed: bool, kind: Optional[int] = None) -> MathNode:
+    """Build realistic compound matrix-function cell: `2t`, `e^{3t}`, `\\cos(t)`, `\\frac{1}{t+1}`, `t^{2}`, etc."""
+    k = kind if kind is not None else rng.randrange(6)
+    if k == 0:
+        # Linear / scalar multiple: `2t`, `3x`, `-4t`, `t`, `t+1`
+        sub = rng.randrange(3)
+        if sub == 0:
+            c = str(rng.choice([2, 3, 4, 5, 6, -2, -3]))
+            c_node = Sym(f"−{c[1:]}", latex=c, force_italic=False if katex_mixed else None) if c.startswith("-") else _num_sym(c, katex_mixed)
+            return Seq((c_node, _var_sym(v, katex_mixed)), spacing_ratio=0.02, latex_sep="")
+        if sub == 1:
+            p = rng.choice(["2", "3"])
+            return Script(_var_sym(v, katex_mixed), sup=_num_sym(p, katex_mixed))
+        m = str(rng.randint(1, 5))
+        op = _minus_sym(rng) if rng.random() < 0.45 else _num_sym("+", katex_mixed)
+        return Seq((_var_sym(v, katex_mixed), op, _num_sym(m, katex_mixed)), spacing_ratio=0.06, latex_sep="")
+    if k == 1:
+        # Exponential: `e^{3t}`, `e^{2t}`, `e^{-t}`, `e^{-2t}`, `e^{t}`
+        coeff = rng.choice(["", "2", "3", "4", "-1", "-2", "-3"])
+        if coeff == "":
+            sup_node: MathNode = _var_sym(v, katex_mixed)
+        elif coeff == "-1":
+            sup_node = Seq((_minus_sym(rng), _var_sym(v, katex_mixed)), spacing_ratio=0.02, latex_sep="")
+        else:
+            c_n = Sym(f"−{coeff[1:]}", latex=coeff, force_italic=False if katex_mixed else None) if coeff.startswith("-") else _num_sym(coeff, katex_mixed)
+            sup_node = Seq((c_n, _var_sym(v, katex_mixed)), spacing_ratio=0.02, latex_sep="")
+        return Script(_var_sym("e", katex_mixed), sup=sup_node)
+    if k == 2:
+        # Trig / log function: `\cos(t)`, `\sin(t)`, `-\sin(t)`, `\sin(2t)`, `\ln(t+1)`
+        disp, ltx = rng.choice((("cos", r"\cos"), ("sin", r"\sin"), ("tan", r"\tan"), ("ln", r"\ln")))
+        sub_t = rng.randrange(3)
+        if sub_t == 0:
+            arg: MathNode = _var_sym(v, katex_mixed)
+        elif sub_t == 1:
+            arg = Seq((_num_sym(rng.choice(["2", "3"]), katex_mixed), _var_sym(v, katex_mixed)), spacing_ratio=0.02, latex_sep="")
+        else:
+            arg = Seq((_var_sym(v, katex_mixed), _num_sym("+", katex_mixed), _num_sym("1", katex_mixed)), spacing_ratio=0.05, latex_sep="")
+        call = Seq(
+            (Sym(disp, latex=ltx, force_italic=False), _num_sym("(", katex_mixed), arg, _num_sym(")", katex_mixed)),
+            spacing_ratio=0.02,
+            latex_sep="",
+        )
+        if disp in ("sin", "cos") and rng.random() < 0.25:
+            return Seq((_minus_sym(rng), call), spacing_ratio=0.03, latex_sep="")
+        return call
+    if k == 3:
+        # Compact rational fraction inside matrix cell: `\frac{1}{t+1}`, `\frac{t}{t+2}`, `\frac{2}{x-1}`, `\frac{1}{t}`
+        num_choice = rng.choice(["1", "1", "2", "3", v])
+        num_n: MathNode = _var_sym(num_choice, katex_mixed) if num_choice == v else _num_sym(num_choice, katex_mixed)
+        if rng.random() < 0.78:
+            m = str(rng.choice([1, 1, 2, 3, 4]))
+            op = _minus_sym(rng) if rng.random() < 0.30 else _num_sym("+", katex_mixed)
+            den_n: MathNode = Seq((_var_sym(v, katex_mixed), op, _num_sym(m, katex_mixed)), spacing_ratio=0.05, latex_sep="")
+        else:
+            den_n = _var_sym(v, katex_mixed)
+        return Frac(num_n, den_n)
+    if k == 4:
+        # Simple constant/negative integer or variable for mixed functional matrices
+        return _cell_atom(rng)
+    # Scaled power: `2t^{2}`, `3x^{2}`
+    c = str(rng.choice([2, 3, 4]))
+    return Seq((_num_sym(c, katex_mixed), Script(_var_sym(v, katex_mixed), sup=_num_sym("2", katex_mixed))), spacing_ratio=0.02, latex_sep="")
+
+
 def _build_matrix_node(rng: random.Random) -> MathNode:
-    variant = rng.randrange(7)
+    variant = rng.randrange(11)
     delim = rng.choice(["pmatrix", "bmatrix", "vmatrix"])
-    katex_mixed = rng.random() < 0.55
+    katex_mixed = rng.random() < 0.65
 
     if variant == 0:
         rows = tuple(tuple(_cell_atom(rng) for _ in range(2)) for _ in range(2))
@@ -971,7 +1194,7 @@ def _build_matrix_node(rng: random.Random) -> MathNode:
         name = rng.choice(["A", "B", "C", "M", "R", "T", "H"])
         rows = tuple(tuple(_cell_atom(rng) for _ in range(2)) for _ in range(2))
         mat = Matrix(rows=rows, delim=rng.choice(["pmatrix", "pmatrix", "bmatrix"]))
-        base_seq = Seq((_var_sym(name, katex_mixed), Sym("="), mat))
+        base_seq = Seq((_var_sym(name, katex_mixed), _num_sym("=", katex_mixed), mat))
         if rng.random() < 0.30:
             return Seq((base_seq, Sym(",")), spacing_ratio=0.06, latex_sep="")
         return base_seq
@@ -993,10 +1216,41 @@ def _build_matrix_node(rng: random.Random) -> MathNode:
             exp = rng.choice(["-1", "T", "2"])
             return Script(_var_sym(m1, katex_mixed), sup=Sym("−1" if exp == "-1" else exp, latex=exp))
         return Seq((Sym("det", latex=r"\det", force_italic=False), Sym("("), _var_sym(m1, katex_mixed), Sym(")")), spacing_ratio=0.02, latex_sep="")
+    if variant == 6:
+        name = rng.choice(["A", "B", "M"])
+        rows = tuple(tuple(_cell_atom(rng) for _ in range(2)) for _ in range(2))
+        return Seq((Sym("det", latex=r"\det", force_italic=False), Sym(f"({name})"), Sym("="), Matrix(rows=rows, delim="vmatrix")))
+    if variant in (7, 8, 9):
+        # Named 2x2 matrix function: `A(t) = \begin{pmatrix} 2t & e^{3t} \\ \cos(t) & \frac{1}{t+1} \end{pmatrix}`
+        name = rng.choice(["A", "A", "B", "M", "F", "R", "P"])
+        tv = rng.choice(["t", "t", "x", "s", "u", "θ"])
+        # Ensure rich mix of linear/exp/trig/fraction entries across all 4 cells
+        cell_kinds = [0, 1, 2, 3]
+        rng.shuffle(cell_kinds)
+        if rng.random() < 0.35:
+            cell_kinds[rng.randrange(4)] = rng.choice([0, 1, 2, 3, 4, 5])
+        cells = [_func_cell_expr(tv, rng, katex_mixed, kind=ck) for ck in cell_kinds]
+        rows = ((cells[0], cells[1]), (cells[2], cells[3]))
+        mat = Matrix(rows=rows, delim=rng.choice(["pmatrix", "pmatrix", "bmatrix"]))
+        if variant == 9 and rng.random() < 0.45:
+            return mat
+        lhs = _fn_call_node(name, tv, katex_mixed)
+        return Seq((lhs, _num_sym("=", katex_mixed), mat))
 
-    name = rng.choice(["A", "B", "M"])
-    rows = tuple(tuple(_cell_atom(rng) for _ in range(2)) for _ in range(2))
-    return Seq((Sym("det", latex=r"\det"), Sym(f"({name})"), Sym("="), Matrix(rows=rows, delim="vmatrix")))
+    # Rotation / Jacobian / trig-exp 2x2 matrix: `R(θ) = (\cos(θ) -\sin(θ) \\ \sin(θ) \cos(θ))` or `A = (...)`
+    tv = rng.choice(["t", "θ", "x", "φ"])
+    c_fn = _fn_call_node("cos", tv, katex_mixed, upright_fn=True, fn_latex=r"\cos")
+    s_fn = _fn_call_node("sin", tv, katex_mixed, upright_fn=True, fn_latex=r"\sin")
+    neg_s = Seq((_minus_sym(rng), s_fn), spacing_ratio=0.03, latex_sep="")
+    if rng.random() < 0.55:
+        rows = ((c_fn, neg_s), (s_fn, c_fn))
+        lhs_node: MathNode = _fn_call_node(rng.choice(["R", "Q", "A"]), tv, katex_mixed)
+    else:
+        e1 = _func_cell_expr(tv, rng, katex_mixed, kind=1)
+        f1 = _func_cell_expr(tv, rng, katex_mixed, kind=3)
+        rows = ((e1, _func_cell_expr(tv, rng, katex_mixed, kind=0)), (f1, _func_cell_expr(tv, rng, katex_mixed, kind=4)))
+        lhs_node = _var_sym(rng.choice(["A", "M", "B"]), katex_mixed)
+    return Seq((lhs_node, _num_sym("=", katex_mixed), Matrix(rows=rows, delim=rng.choice(["pmatrix", "bmatrix"]))))
 
 
 def _build_vector_node(rng: random.Random) -> MathNode:

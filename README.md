@@ -8,55 +8,56 @@ Python 3-prosjekt for **stratifisert opptrening og evaluering av en egenutviklet
 
 ---
 
-## Foreløpige resultater (Iterasjon 4 — `4×96`, 1 080 strata inkl. Flerintegraler & Vektoranalyse + Self-Feedback)
+## Foreløpige resultater (Iterasjon 5 — `4×96`, 1 080 strata inkl. Funksjonsmatriser, KaTeX-integraler & Inline-KaTeX)
 
 ### 1. Hold-out testsett (3 240 usette testbilder over alle 1 080 strata)
 
-Testsettet er strengt isolert med **0 % innholdslekkasje** på tekst og matematikk (SHA-256 hash-partisjonert 70 / 15 / 15 splitt, verifisert i `audit_stratification`), og inkluderer alle 10 skrifttyper, 5 skriftstørrelser (`14–38 px`), alle 8 stilkombinasjoner (`fet`, `kursiv`, `understrek`), alle 55 greske symboler og 7 matematiske underkategorier (inkludert trippel-/firedobbelintegraler, lukkede sirkelintegraler og vektoranalyse).
+Testsettet er strengt isolert med **0 % innholdslekkasje** på tekst og matematikk (SHA-256 hash-partisjonert 70 / 15 / 15 splitt, verifisert i `audit_stratification`), og inkluderer alle 10 skrifttyper, 5 skriftstørrelser (`14–38 px`), alle 8 stilkombinasjoner (`fet`, `kursiv`, `understrek`), alle 55 greske symboler og 7 matematiske underkategorier (inkludert funksjonsmatriser med brøker/eksponenter/trig, navngitte bestemte integraler, flerintegraler, lukkede sirkelintegraler og vektoranalyse).
 
-| Metrikk (Hold-out Test) | Iterasjon 1 (`6×48`) | Iterasjon 2 (`4×96`) | Iterasjon 3 (`4×96` + SF) | Iterasjon 4 (`4×96`, 1 080 strata + Vektoranalyse + SF) | 95 % Bootstrap KI |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| **Exact Match (alle strata)** | 68,27 % | 74,10 % | 76,19 % | **77,04 %** | `[75,59 %, 78,61 %]` |
-| **CER (Character Error Rate)** | 3,64 % | 3,21 % | 2,60 % | **2,26 %** | `[2,04 %, 2,47 %]` |
-| **TER (Token Error Rate)** | 4,33 % | 3,58 % | 2,91 % | **2,76 %** | `[2,49 %, 3,01 %]` |
-| **Normalisert Edit Similarity** | 95,21 % | 96,16 % | 96,73 % | **96,85 %** | — |
-| **Hjelpehoder (Domene / Fet / Kursiv / Understrek)** | 99,2 / 95,8 / 94,2 / 99,9 % | 99,2 / 97,1 / 96,2 / 99,9 % | 99,3 / 97,0 / 96,2 / 99,9 % | **99,4 / 97,4 / 96,3 / 99,9 %** | — |
+| Metrikk (Hold-out Test) | Iterasjon 1 (`6×48`) | Iterasjon 2 (`4×96`) | Iterasjon 3 (`4×96` + SF) | Iterasjon 4 (`4×96`, 1 080 strata + Vektoranalyse) | Iterasjon 5 (`4×96`, KaTeX-gresk + Funksjonsmatriser + Integraler) | 95 % Bootstrap KI (Iter 5) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Exact Match (alle strata)** | 68,27 % | 74,10 % | 76,19 % | 77,04 % | **80,46 %** | `[79,23 %, 81,76 %]` |
+| **CER (Character Error Rate)** | 3,64 % | 3,21 % | 2,60 % | 2,26 % | **1,99 %** | `[1,77 %, 2,25 %]` |
+| **TER (Token Error Rate)** | 4,33 % | 3,58 % | 2,91 % | 2,76 % | **2,35 %** | `[2,12 %, 2,60 %]` |
+| **Normalisert Edit Similarity** | 95,21 % | 96,16 % | 96,73 % | 96,85 % | **97,20 %** | — |
+| **Hjelpehoder (Domene / Fet / Kursiv / Understrek)** | 99,2 / 95,8 / 94,2 / 99,9 % | 99,2 / 97,1 / 96,2 / 99,9 % | 99,3 / 97,0 / 96,2 / 99,9 % | 99,4 / 97,4 / 96,3 / 99,9 % | **99,5 / 97,7 / 95,2 / 99,9 %** | — |
 
-#### Resultater per domene og underkategori (3 240 testbilder — Iterasjon 4)
+#### Resultater per domene og underkategori (3 240 testbilder — Iterasjon 5)
 
 | Kategori | Antall | CER | TER | Exact Match | Edit Similarity |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| **Tekst** (10 fonter × 5 str × 8 stiler) | 1 200 | **1,90 %** | **2,00 %** | **84,00 %** | 98,13 % |
-| **Gresk** (alle 55 symboler × 10 fonter × 5 str × 8 stiler) | 1 200 | 6,08 % | 6,02 % | 64,50 % | 94,98 % |
-| **Matematikk (samlet — 7 kategorier)** | 840 | **1,31 %** | **1,92 %** | **85,00 %** | 97,70 % |
-| └ Integral (`\int`, `\oint` lukket linjeintegral) | 120 | **0,35 %** | **0,44 %** | **96,67 %** | 99,54 % |
-| └ Brøk (`\frac`, deriverte, partiellderiverte) | 120 | **0,29 %** | **0,41 %** | **95,00 %** | 99,50 % |
-| └ Flerintegraler (`\iint`, `\iiint`, `\iiiint`, `\idotsint`, `\oiint`, `\oiiint`) | 120 | **0,24 %** | **0,33 %** | **93,33 %** | 99,64 % |
-| └ Vektoranalyse (`vector_calculus`: Stokes, Gauss, Green, grad/div/curl/rot, Laplace, Maxwell) | 120 | **0,41 %** | **0,62 %** | **87,50 %** | 98,99 % |
-| └ Vektor (`\vec`, `\overrightarrow`, `\hat`, `\nabla`) | 120 | **1,02 %** | **2,00 %** | **82,50 %** | 96,45 % |
-| └ Operatorer og relasjoner (`\sum`, `\prod`, `\lim`, `\sqrt`, mengdelære) | 120 | 4,66 % | 4,26 % | 74,17 % | 93,82 % |
-| └ Matrise (`2×2`, `3×3`, `2×3`, determinanter) | 120 | 2,92 % | 5,51 % | 65,83 % | 95,94 % |
+| **Tekst** (10 fonter × 5 str × 8 stiler, inkl. inline KaTeX) | 1 200 | **0,97 %** | **1,00 %** | **91,17 %** | 99,06 % |
+| **Gresk** (alle 55 symboler × 10 fonter × 5 str × 8 stiler) | 1 200 | **5,76 %** | **5,76 %** | **66,58 %** | 95,03 % |
+| **Matematikk (samlet — 7 kategorier)** | 840 | **1,52 %** | **2,08 %** | **85,00 %** | 97,64 % |
+| └ Integral (`\int`, navngitte `I = \int_{a}^{b} A(t) dt`, `\oint`) | 120 | **0,32 %** | **0,44 %** | **96,67 %** | 99,66 % |
+| └ Brøk (`\frac`, deriverte, partiellderiverte) | 120 | **0,28 %** | **0,41 %** | **95,00 %** | 99,53 % |
+| └ Flerintegraler (`\iint`, `\iiint`, `\iiiint`, `\idotsint`, `\oiint`, `\oiiint`) | 120 | **0,37 %** | **0,51 %** | **92,50 %** | 99,45 % |
+| └ Vektoranalyse (`vector_calculus`: Stokes, Gauss, Green, grad/div/curl/rot, Laplace, Maxwell) | 120 | **1,54 %** | **1,42 %** | **85,83 %** | 98,67 % |
+| └ Operatorer og relasjoner (`\sum`, `\prod`, `\lim`, `\sqrt`, mengdelære) | 120 | **2,66 %** | **2,99 %** | **80,83 %** | 95,52 % |
+| └ Vektor (`\vec`, `\overrightarrow`, `\hat`, `\nabla`) | 120 | **1,66 %** | **3,32 %** | **80,00 %** | 94,41 % |
+| └ Matrise (`2×2` inkl. funksjonsmatriser m/ `e^{3t}`, `\cos(t)`, `\frac{1}{t+1}`, `3×3`, `2×3`) | 120 | **2,53 %** | **4,53 %** | **64,17 %** | 96,22 % |
 
-#### Resultater per skriftstørrelse (på tvers av alle domener og 8 stiler)
+#### Resultater per skriftstørrelse (på tvers av alle domener og 8 stiler — Iterasjon 5)
 
 | Skriftstørrelse | Antall | CER | TER | Exact Match |
 | :---: | :---: | :---: | :---: | :---: |
-| `14 px` | 624 | **4,37 %** | **5,20 %** | **58,49 %** |
-| `18 px` | 624 | **2,71 %** | **3,14 %** | **72,28 %** |
-| `24 px` | 624 | **1,83 %** | **2,09 %** | **81,89 %** |
-| **`30 px`** *(toppunkt)* | 624 | **1,47 %** | **1,51 %** | **88,30 %** |
-| `38 px` | 624 | **2,57 %** | **2,55 %** | **79,97 %** |
+| `14 px` | 648 | **3,21 %** | **3,90 %** | **68,36 %** |
+| `18 px` | 648 | **2,57 %** | **3,01 %** | **77,01 %** |
+| `24 px` | 648 | **1,71 %** | **1,87 %** | **83,49 %** |
+| `30 px` | 648 | **1,19 %** | **1,47 %** | **86,27 %** |
+| **`38 px`** *(toppunkt)* | 648 | **1,23 %** | **1,46 %** | **87,19 %** |
 
 ![Trenings- og valideringskurver](reports/training_curves.png)
 
-![Lukket self-feedback-trening (6 runder, 15 600 prober)](reports/self_feedback_curves.png)
+![Lukket self-feedback-trening (4 runder, 10 400 prober)](reports/self_feedback_curves.png)
 
-![Stratifisert testytelse over 1 040 strata](reports/test_strata_performance.png)
+![Stratifisert testytelse over 1 080 strata](reports/test_strata_performance.png)
 
 ### 2. Foreløpige stikkprøver på ekte Windows-skjermbilder (flerlinsje dokumentmodus)
 
 Testet direkte med `infer_document_image(..., beam_size=4)` uten etterprosessering eller ekstern språkmodell:
 
+- **Matriseintegraloppgave med funksjonsmatrise og inline KaTeX-grenser** (`Gitt matrisefunksjonen:`, `A(t) = \begin{pmatrix} 2t & e^{3t} \\ \cos(t) & \frac{1}{t+1} \end{pmatrix}`, `Beregn det bestemte matriseintegralet fra t = 0 til t = π:`, `I = \int_{0}^{π} A(t) dt`): **4 av 4 linjer 100 % eksakt (0,00 % CER)**.
 - **Norsk prosatekst (9 linjer, 640 tegn, dobbeltkonsonanter `ll`/`nn`/`mm` og tankestrek `–`):** **0,13 % CER** (639 av 640 tegn riktige; 8/9 linjer helt eksakte, 1 gjenværende feil: `oppmerksomhet → oppnerksomhet`).
 - **Matriseoppgave med nummererte lister og inline KaTeX** (`1.`, `2.`, `3.`, `2×2`-matriser `A`, `B`, `M`, `A \cdot B`, `\det(A)`, `A^{-1}`, `λ`): **10 av 10 linjer eksakt**.
 - **Integraloppgave med norsk tekst og sentrert KaTeX-formel (`\int (3x^{2} - 4x + 5) dx`):**

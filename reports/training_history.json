@@ -2,8 +2,8 @@
   "device": "cuda",
   "num_parameters": 4860772,
   "vocab_size": 244,
-  "best_epoch": 53,
-  "best_val_ter": 0.02128,
+  "best_epoch": 65,
+  "best_val_ter": 0.01885,
   "norm_stats": {
     "mean": 0.9215509644372994,
     "std": 0.11274048788119104
@@ -1086,6 +1086,270 @@
         "text": 0.01805
       },
       "seconds": 64.56
+    },
+    {
+      "epoch": 54,
+      "lr": 0.0003935,
+      "train_loss": 0.63677,
+      "train_seq_loss": 0.56683,
+      "train_aux_loss": 0.46626,
+      "val_loss": 0.71902,
+      "val_cer": 0.03984,
+      "val_ter": 0.04302,
+      "val_exact_match": 0.74414,
+      "val_domain_em": {
+        "greek": 0.67667,
+        "math": 0.74286,
+        "text": 0.8125
+      },
+      "val_domain_ter": {
+        "greek": 0.05345,
+        "math": 0.05234,
+        "text": 0.02927
+      },
+      "seconds": 85.57
+    },
+    {
+      "epoch": 55,
+      "lr": 0.0003745,
+      "train_loss": 0.58264,
+      "train_seq_loss": 0.53205,
+      "train_aux_loss": 0.33726,
+      "val_loss": 0.71779,
+      "val_cer": 0.02686,
+      "val_ter": 0.03003,
+      "val_exact_match": 0.77006,
+      "val_domain_em": {
+        "greek": 0.67417,
+        "math": 0.79762,
+        "text": 0.84667
+      },
+      "val_domain_ter": {
+        "greek": 0.05445,
+        "math": 0.03022,
+        "text": 0.01858
+      },
+      "seconds": 72.97
+    },
+    {
+      "epoch": 56,
+      "lr": 0.0003444,
+      "train_loss": 0.55962,
+      "train_seq_loss": 0.51703,
+      "train_aux_loss": 0.28392,
+      "val_loss": 0.70479,
+      "val_cer": 0.02322,
+      "val_ter": 0.02644,
+      "val_exact_match": 0.80062,
+      "val_domain_em": {
+        "greek": 0.73833,
+        "math": 0.8131,
+        "text": 0.85417
+      },
+      "val_domain_ter": {
+        "greek": 0.04304,
+        "math": 0.02671,
+        "text": 0.01852
+      },
+      "seconds": 73.01
+    },
+    {
+      "epoch": 57,
+      "lr": 0.000305,
+      "train_loss": 0.54665,
+      "train_seq_loss": 0.50978,
+      "train_aux_loss": 0.24576,
+      "val_loss": 0.70318,
+      "val_cer": 0.02107,
+      "val_ter": 0.02431,
+      "val_exact_match": 0.8108,
+      "val_domain_em": {
+        "greek": 0.7525,
+        "math": 0.84167,
+        "text": 0.8475
+      },
+      "val_domain_ter": {
+        "greek": 0.04217,
+        "math": 0.02116,
+        "text": 0.0191
+      },
+      "seconds": 73.43
+    },
+    {
+      "epoch": 58,
+      "lr": 0.0002592,
+      "train_loss": 0.53462,
+      "train_seq_loss": 0.5037,
+      "train_aux_loss": 0.20612,
+      "val_loss": 0.70242,
+      "val_cer": 0.01926,
+      "val_ter": 0.02216,
+      "val_exact_match": 0.81944,
+      "val_domain_em": {
+        "greek": 0.75833,
+        "math": 0.82857,
+        "text": 0.87417
+      },
+      "val_domain_ter": {
+        "greek": 0.03894,
+        "math": 0.02069,
+        "text": 0.01584
+      },
+      "seconds": 73.58
+    },
+    {
+      "epoch": 59,
+      "lr": 0.00021,
+      "train_loss": 0.52415,
+      "train_seq_loss": 0.49814,
+      "train_aux_loss": 0.17341,
+      "val_loss": 0.71423,
+      "val_cer": 0.02301,
+      "val_ter": 0.02627,
+      "val_exact_match": 0.80741,
+      "val_domain_em": {
+        "greek": 0.72083,
+        "math": 0.83452,
+        "text": 0.875
+      },
+      "val_domain_ter": {
+        "greek": 0.04626,
+        "math": 0.02581,
+        "text": 0.0175
+      },
+      "seconds": 73.63
+    },
+    {
+      "epoch": 60,
+      "lr": 0.0001608,
+      "train_loss": 0.51671,
+      "train_seq_loss": 0.4944,
+      "train_aux_loss": 0.14874,
+      "val_loss": 0.70486,
+      "val_cer": 0.01827,
+      "val_ter": 0.0215,
+      "val_exact_match": 0.82809,
+      "val_domain_em": {
+        "greek": 0.7625,
+        "math": 0.84405,
+        "text": 0.8825
+      },
+      "val_domain_ter": {
+        "greek": 0.03944,
+        "math": 0.02033,
+        "text": 0.01435
+      },
+      "seconds": 74.03
+    },
+    {
+      "epoch": 61,
+      "lr": 0.000115,
+      "train_loss": 0.51015,
+      "train_seq_loss": 0.49101,
+      "train_aux_loss": 0.12757,
+      "val_loss": 0.71452,
+      "val_cer": 0.01764,
+      "val_ter": 0.0211,
+      "val_exact_match": 0.82222,
+      "val_domain_em": {
+        "greek": 0.735,
+        "math": 0.84643,
+        "text": 0.8925
+      },
+      "val_domain_ter": {
+        "greek": 0.04353,
+        "math": 0.01925,
+        "text": 0.01252
+      },
+      "seconds": 73.0
+    },
+    {
+      "epoch": 62,
+      "lr": 7.56e-05,
+      "train_loss": 0.50548,
+      "train_seq_loss": 0.48898,
+      "train_aux_loss": 0.11005,
+      "val_loss": 0.72152,
+      "val_cer": 0.0179,
+      "val_ter": 0.02103,
+      "val_exact_match": 0.82037,
+      "val_domain_em": {
+        "greek": 0.72917,
+        "math": 0.84762,
+        "text": 0.8925
+      },
+      "val_domain_ter": {
+        "greek": 0.04527,
+        "math": 0.01806,
+        "text": 0.01269
+      },
+      "seconds": 66.33
+    },
+    {
+      "epoch": 63,
+      "lr": 4.55e-05,
+      "train_loss": 0.50147,
+      "train_seq_loss": 0.48711,
+      "train_aux_loss": 0.09572,
+      "val_loss": 0.71788,
+      "val_cer": 0.0164,
+      "val_ter": 0.01944,
+      "val_exact_match": 0.83333,
+      "val_domain_em": {
+        "greek": 0.74417,
+        "math": 0.85714,
+        "text": 0.90583
+      },
+      "val_domain_ter": {
+        "greek": 0.04167,
+        "math": 0.01604,
+        "text": 0.01246
+      },
+      "seconds": 67.63
+    },
+    {
+      "epoch": 64,
+      "lr": 2.65e-05,
+      "train_loss": 0.49919,
+      "train_seq_loss": 0.48602,
+      "train_aux_loss": 0.08777,
+      "val_loss": 0.7177,
+      "val_cer": 0.01665,
+      "val_ter": 0.01933,
+      "val_exact_match": 0.8321,
+      "val_domain_em": {
+        "greek": 0.73417,
+        "math": 0.8619,
+        "text": 0.90917
+      },
+      "val_domain_ter": {
+        "greek": 0.04266,
+        "math": 0.0158,
+        "text": 0.01195
+      },
+      "seconds": 82.66
+    },
+    {
+      "epoch": 65,
+      "lr": 2e-05,
+      "train_loss": 0.49779,
+      "train_seq_loss": 0.48543,
+      "train_aux_loss": 0.0824,
+      "val_loss": 0.71849,
+      "val_cer": 0.01592,
+      "val_ter": 0.01885,
+      "val_exact_match": 0.83457,
+      "val_domain_em": {
+        "greek": 0.745,
+        "math": 0.85595,
+        "text": 0.90917
+      },
+      "val_domain_ter": {
+        "greek": 0.04093,
+        "math": 0.01627,
+        "text": 0.01115
+      },
+      "seconds": 74.51
     }
   ]
 }

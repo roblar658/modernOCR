@@ -494,23 +494,39 @@ class Integral(MathNode):
                 _max_composite(canvas, low_box.ink, ((w - low_box.width) // 2, op_box.height + gap_y))
                 op_full = RenderBox(canvas, axis_y=op_box.axis_y)
             else:
-                lim_w = max(low_box.width if low_box else 0, up_box.width if up_box else 0)
                 gap = max(1, size // 14)
-                # Place upper limit at top-right and lower limit at bottom-right of integral sign
-                up_y = -max(0, up_box.height // 3) if up_box else 0
-                low_y = op_box.height - (low_box.height * 2 // 3) if low_box else op_box.height
+                # Measure actual right ink edge of top vs bottom of slanted integral glyph so
+                # lower limits tuck closely next to the lower stem just like authentic KaTeX/LaTeX!
+                op_arr = np.asarray(op_box.ink, dtype=np.uint8)
+                oh, ow = op_arr.shape
+                top_band = op_arr[: max(1, oh // 3), :]
+                bot_band = op_arr[max(0, (oh * 2) // 3) :, :]
+                top_cols = np.where(top_band > 24)[1]
+                bot_cols = np.where(bot_band > 24)[1]
+                top_right = (int(top_cols.max()) + 1) if len(top_cols) > 0 else ow
+                bot_right = (int(bot_cols.max()) + 1) if len(bot_cols) > 0 else ow
+
+                up_x = top_right + gap
+                low_x = bot_right + gap
+                # Place upper limit next to top-right hook and lower limit next to bottom stem
+                up_y = -max(0, up_box.height // 5) if up_box else 0
+                low_y = op_box.height - (low_box.height * 4 // 5) if low_box else op_box.height
                 min_y = min(0, up_y if up_box else 0)
                 max_y = max(op_box.height, (low_y + low_box.height) if low_box else op_box.height)
 
-                w = op_box.width + gap + lim_w
+                w = max(
+                    ow,
+                    (up_x + up_box.width) if up_box else 0,
+                    (low_x + low_box.width) if low_box else 0,
+                )
                 h = max_y - min_y
                 canvas = Image.new("L", (w, h), 0)
                 sy = -min_y
                 _max_composite(canvas, op_box.ink, (0, sy))
                 if up_box:
-                    _max_composite(canvas, up_box.ink, (op_box.width + gap, up_y + sy))
+                    _max_composite(canvas, up_box.ink, (up_x, up_y + sy))
                 if low_box:
-                    _max_composite(canvas, low_box.ink, (op_box.width + gap, low_y + sy))
+                    _max_composite(canvas, low_box.ink, (low_x, low_y + sy))
                 op_full = RenderBox(canvas, axis_y=op_box.axis_y + sy)
         else:
             op_full = op_box

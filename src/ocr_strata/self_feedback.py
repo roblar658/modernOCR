@@ -410,7 +410,7 @@ def _generate_and_render_probes(
             render_font = font
         else:
             content = generate_math_content(subcat, "train", rng, round_idx * 100_000 + idx)
-            render_font = KATEX_MAIN_FONT.slug if (fm.has_katex and (idx % 3 == 0)) else font
+            render_font = KATEX_MAIN_FONT.slug if (fm.has_katex and (idx % 5 in (0, 2))) else font
 
         # Ensure every token in content is inside the checkpoint vocabulary (skip rare unknown chars)
         toks = tokenize_expression(content.target_text)
