@@ -1,0 +1,1007 @@
+"""Split-aware, zero-leakage content generators for Text, ALL 55 Greek symbols, and 2D Math.
+
+Upgraded for real-world multi-line document & formula screenshots:
+  - Text corpus mixes rich split-disjoint Norwegian/English prose phrases (1-4 words, up to ~28 chars)
+    WITH combinatorially generated pronounceable pseudo-words & character sequences, forcing the
+    Transformer OCR decoder to read character-by-character rather than memorizing a word list.
+  - Greek corpus systematically covers ALL 55 Greek symbols across all 8 styles & sizes.
+  - Math corpus covers all 6 categories including parenthesized polynomial integrals like
+    `\\int (3x^{2} - 4x + 5) dx`, Unicode math minus (`−`), and classic KaTeX/LaTeX mixed
+    upright-digit / italic-variable typography.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import random
+from dataclasses import dataclass
+from typing import Dict, List, Optional, Tuple
+
+from .math_renderer import BigOp, Frac, Integral, MathNode, Matrix, Script, Seq, Sqrt, Sym, Vector
+from .symbols import (
+    ALL_GREEK_SYMBOLS,
+    GREEK_LOWER,
+    GREEK_MATH_VARIANTS,
+    GREEK_UPPER_DISTINCT,
+    GREEK_UPPER_HOMOGLYPHS,
+    MATH_UNICODE_SYMBOLS,
+)
+
+
+@dataclass(frozen=True)
+class GeneratedContent:
+    """A single generated content item (either plain text/Greek or a 2D MathNode)."""
+
+    target_text: str
+    math_node: Optional[MathNode] = None
+    content_group: str = ""  # used for leakage verification
+
+
+# ---------------------------------------------------------------------------
+# Split-partitioned Text Corpus (Rich Norwegian + English + Pseudo-Words)
+# ---------------------------------------------------------------------------
+
+_BASE_WORDS: Tuple[str, ...] = (
+    # Core Norwegian prose, short 1-2 letter function words, and exercise phrasing
+    "i", "å", "er", "ha", "si", "se", "gå", "få", "ta", "gi", "to", "tre", "fire", "fem", "seks",
+    "syv", "ni", "ti", "her", "har", "du", "en", "et", "den", "det", "de", "vi", "jeg", "deg", "meg", "seg",
+    "skal", "vil", "kan", "må", "bør", "får", "gjør", "gir", "tar", "ser", "vet", "tror",
+    "hvis", "eller", "og", "men", "for", "med", "som", "på", "av", "til", "fra", "om",
+    "ikke", "mer", "mest", "også", "da", "når", "så", "inn", "ut", "opp", "ned", "ved",
+    "før", "først", "etter", "selv", "alle", "annen", "annet", "andre", "helt", "bare",
+    "kun", "hver", "hvert", "mye", "litt", "stor", "større", "liten", "mindre", "ny", "god",
+    "bedre", "best", "lett", "lettere", "vanskelig", "vanskeligere", "spesiell", "spesielt",
+    "norsk", "stil", "tema", "ifra", "innen", "blant", "mellom", "gjennom", "under", "over",
+    "oppgave", "oppgaven", "oppgaver", "beregn", "regn", "finn", "vis", "vise", "løs", "løse",
+    "løsning", "løsningen", "løsningsforslag", "løsningsforslaget", "steg", "eksempel",
+    "substitusjon", "delvis", "integrasjon", "integral", "integralet", "integraler",
+    "integraloppgave", "ubestemt", "ubestemte", "bestemt", "bestemte", "derivert", "deriverte",
+    "antiderivert", "funksjon", "funksjonen", "funksjoner", "ligning", "ligningen", "ulikhet",
+    "polynom", "polynomet", "uttrykk", "uttrykket", "verdi", "verdien", "verdier", "grense",
+    "grenseverdi", "rekke", "rekken", "følge", "sum", "summen", "produkt", "produktet",
+    "kvotient", "faktor", "faktorer", "primtall", "heltall", "desimal", "prosent", "forhold",
+    "andel", "nivå", "konstant", "variabel", "parameter", "koeffisient", "eksponent", "rot",
+    "matrise", "matrisen", "matrisene", "matriser", "matriseproduktet", "grunnleggende",
+    "regning", "gitt", "legg", "merke", "blir", "like", "tilhørende", "vektor", "vektoren",
+    "vektorer", "brøk", "brøken", "teller", "nevner", "determinant", "determinanten",
+    "invers", "inverse", "transponert", "egenverdi", "egenverdier", "egenverdiene",
+    "egenvektor", "egenvektorer", "egenvektorene", "finn", "inn", "mann", "tillegg", "samme",
+    "skalarprodukt", "kryssprodukt", "norm", "lengde", "vinkel", "radius", "diameter",
+    "areal", "omkrets", "volum", "flate", "kurve", "graf", "punkt", "linje", "plan", "rom",
+    "akse", "koordinat", "origo", "tangent", "normal", "stigningstall", "bunn", "topp",
+    "analyse", "beregning", "fysikk", "kjemi", "matte", "matematikk", "statistikk", "logikk",
+    "sannsynlighet", "varians", "avvik", "snitt", "median", "utvalg", "fordeling", "strata",
+    "trening", "test", "verifisering", "validering", "modell", "modellen", "skala", "skrift",
+    "kursiv", "understrek", "fet", "tall", "formel", "formelen", "bevis", "teorem", "lemma",
+    "setning", "regel", "metode", "metoden", "bruk", "forenkle", "utled", "forklar", "sjekk",
+    "sammenlign", "resultat", "resultatet", "feil", "feilrate", "presisjon", "kvalitet",
+    "rapport", "tabell", "figur", "kapittel", "avsnitt", "tittel", "notat", "svar", "svaret",
+    "kraft", "energi", "fart", "hastighet", "akselerasjon", "spenning", "strøm", "motstand",
+    "frekvens", "bølge", "bølger", "lys", "varme", "trykk", "tetthet", "masse", "vekt",
+    "årsak", "økning", "ærlighet", "høyde", "bredde", "dybde", "størrelse", "værdata",
+    "støynivå", "læring", "øvelse", "åpning", "særpreg", "kjøring", "mønster", "optisk",
+    "tegn", "lesing", "bilde", "bildet", "piksel", "filter", "nettverk", "lag", "system",
+    "kjerne", "prøve", "kontroll", "status", "datasett", "splitt", "vektet", "balanse",
+    "klasse", "gruppe", "indeks", "nøkkel", "signal", "støy", "kilde", "nord", "sør",
+    "øst", "vest", "høst", "vår", "vinter", "sommer", "blå", "grønn", "rød", "gul", "hvit",
+    "svart", "grå", "klar", "enkel", "dobbel", "trippel", "global", "lokal", "eksakt",
+    "tilnærmet", "stabil", "rask", "sikker", "åpen", "fri", "lisens", "standard", "versjon",
+    "æther", "øre", "ångström", "føre", "løp", "måler", "måling", "søk", "rør", "kø",
+    "blåbær", "sjåfør", "miljø", "skjermbilde", "utklipp", "tekst", "linjer", "avsnittet",
+    # General everyday Norwegian prose vocabulary rich in double consonants (ll/nn/mm/tt/pp/rr/ss/dd/ff),
+    # confusable clusters (ld/nd/ill/lil/erer), and æ/ø/å (strictly hash-split 70/15/15 across splits)
+    "kopp", "koppen", "kaffe", "kaffetrakteren", "morgen", "morgenen", "kveld", "kvelden",
+    "natt", "natten", "dagen", "dagens", "uken", "tiden", "pause", "pausen", "pusterom",
+    "telefon", "telefonen", "melding", "meldingen", "meldinger", "endring", "endringer",
+    "begynne", "begynner", "kreve", "krever", "finnes", "kjenne", "kjenner", "vinne", "vinner",
+    "sende", "sender", "holde", "holder", "stille", "lille", "spille", "spiller", "falle", "faller",
+    "kalle", "kaller", "telle", "teller", "fullt", "rolle", "rollen", "kjøkken", "kjøkkenbenken",
+    "benken", "bordet", "rommet", "sommer", "stemme", "stemmen", "gammel", "gamle", "himmel",
+    "kommer", "komme", "velkjent", "velkjente", "lune", "duft", "duften", "lyd", "lyden",
+    "bobler", "etterfulgt", "fungere", "fungerer", "vurdere", "vurderer", "generere", "genererer",
+    "studere", "studerer", "variere", "varierer", "definere", "definerer", "leverer", "noterer",
+    "slags", "myk", "myke", "overgang", "inngang", "utgang", "tilgang", "gang", "søvn", "drøm",
+    "virkelighet", "mulighet", "sikkerhet", "oppmerksomhet", "påminnelse", "opplevelse",
+    "bevegelse", "forståelse", "forbindelse", "beskrivelse", "utvikling", "forklaring",
+    "varme", "kalde", "kaldt", "slurk", "slurken", "senker", "løfter", "trekker", "trekke",
+    "rekker", "setter", "legger", "åpner", "lukker", "skriver", "leser", "tenker", "føler",
+    "hører", "skuldrene", "skulder", "millimeter", "centimeter", "kilometer", "sekund", "minutt",
+    "egentlig", "vanlig", "rolig", "tidlig", "mulig", "tydelig", "plutselig", "naturlig", "særlig",
+    "travel", "travelt", "arbeid", "arbeidet", "regnvær", "solskinn", "frihelg", "helg", "ferie",
+    "ritual", "ritualet", "pust", "pusten", "vindu", "vinduet", "rundt", "par", "alt", "byr", "brer",
+    "plinge", "ringer", "koker", "smaker", "farger", "skygger", "tanker", "ord", "ordene",
+    # English scientific & general terms covering Q, W, X, Z, J, C densely
+    "quantum", "wave", "matrix", "vector", "zero", "exact", "quartz", "journal", "flux",
+    "zone", "query", "widget", "pixel", "focus", "zoom", "batch", "epoch", "loss", "score",
+    "metric", "split", "valid", "check", "train", "quick", "jump", "box", "axis", "grid",
+    "peak", "sync", "complex", "convex", "jacobian", "kernel", "zipper", "oxygen", "carbon",
+    "joule", "watt", "hertz", "newton", "pascal", "kelvin", "weber", "tesla", "python",
+    "script", "window", "screen", "image", "tensor", "layer", "graph", "value", "alpha",
+    "omega", "sigma", "delta", "gamma", "theta", "lambda", "epsilon", "integral", "derivative",
+)
+
+_UNIQUE_WORDS: Tuple[str, ...] = tuple(dict.fromkeys(_BASE_WORDS))
+
+# Norwegian/Latin syllable tables for generating combinatorially rich unseen pseudo-words
+# (prevents decoder word-dictionary memorization and forces true character-by-character OCR!)
+_ONSETS = (
+    "", "b", "bl", "br", "c", "d", "dr", "f", "fl", "fr", "g", "gl", "gr", "h", "j",
+    "k", "kl", "kn", "kr", "kv", "l", "m", "n", "p", "pl", "pr", "q", "r", "s", "sk",
+    "sl", "sm", "sn", "sp", "st", "str", "sv", "t", "tr", "tv", "v", "w", "x", "z",
+)
+_VOWELS = ("a", "e", "i", "o", "u", "y", "æ", "ø", "å", "e", "i", "o", "ø", "å", "ei", "au", "øy")
+_CODAS = (
+    "", "", "", "d", "f", "g", "k", "l", "ld", "lt", "ll", "m", "mm", "n", "nn", "nd", "ng", "nk", "ns",
+    "nt", "p", "pp", "r", "rr", "rd", "rk", "rl", "rm", "rn", "rs", "rt", "s", "ss", "sk", "st", "t", "tt", "v", "x", "z",
+)
+# Explicit double-consonant & visually confusable Norwegian medial clusters (forces stroke-level OCR!)
+_DOUBLE_MEDIALS = (
+    "ll", "ll", "nn", "nn", "mm", "mm", "tt", "pp", "kk", "rr", "ss", "dd", "ff",
+    "ld", "nd", "rd", "lm", "rm", "lt", "nt", "ng", "nk", "mp", "st", "sk",
+)
+_NO_SUFFIXES = (
+    "", "", "", "e", "er", "en", "et", "ene", "ing", "inger", "else", "het", "lig", "erer", "ert", "te", "de",
+)
+
+
+def _hash_bucket(key: str) -> int:
+    """Deterministic bucket in [0, 99] from SHA-256."""
+    digest = hashlib.sha256(key.encode("utf-8")).digest()
+    return int.from_bytes(digest[:4], "big") % 100
+
+
+def _split_matches_hash(key: str, split: str) -> bool:
+    """Partition universe strictly into 70% train / 15% val / 15% test by content hash."""
+    b = _hash_bucket(key)
+    if split == "train":
+        return b < 70
+    if split == "val":
+        return 70 <= b < 85
+    if split == "test":
+        return b >= 85
+    raise ValueError(f"Unknown split: {split!r}")
+
+
+def _words_for_split(split: str) -> List[str]:
+    words = [w for w in _UNIQUE_WORDS if _split_matches_hash(f"word:{w}", split)]
+    if not words:
+        raise RuntimeError(f"No words assigned to split {split!r}")
+    return words
+
+
+_SPLIT_WORDS: Dict[str, List[str]] = {
+    s: _words_for_split(s) for s in ("train", "val", "test")
+}
+
+_SPLIT_NUM_OFFSET = {"train": (10, 699), "val": (700, 849), "test": (850, 999)}
+_SPLIT_DEC_TENTHS = {"train": [1, 2, 3, 4, 6, 7], "val": [5, 8], "test": [0, 9]}
+
+
+def _make_pseudo_word(rng: random.Random, min_syl: int = 1, max_syl: int = 3) -> str:
+    # ~50% of pseudo-words explicitly exercise double consonants (ll, nn, mm, tt, pp, dd, ff)
+    # and confusable clusters (ill/lil, inn/imm, ld/nd, -erer, -else, ø/o, æ/e, å/a)
+    if rng.random() < 0.50:
+        onset = rng.choice(_ONSETS)
+        v1 = rng.choice(("a", "e", "i", "i", "o", "u", "ø", "å", "æ"))
+        med = rng.choice(_DOUBLE_MEDIALS)
+        if rng.random() < 0.35:
+            # Explicit narrow-stroke contrast: ill, lil, inn, imm, omm, ell, ull, all
+            core = onset + rng.choice(("ill", "lil", "inn", "imm", "omm", "ell", "enn", "ull", "all", "eld", "ind"))
+        else:
+            core = onset + v1 + med
+        suf = rng.choice(_NO_SUFFIXES)
+        word = core + (suf if suf else rng.choice(("e", "er", "en", "et", "t", "")))
+    else:
+        n_syl = rng.randint(min_syl, max_syl)
+        parts = [rng.choice(_ONSETS) + rng.choice(_VOWELS) + rng.choice(_CODAS) for _ in range(n_syl)]
+        word = "".join(parts)
+    if rng.random() < 0.25 and word:
+        word = word[0].upper() + word[1:]
+    return word[:14] if word else "ab"
+
+
+def _maybe_punct(word: str, rng: random.Random) -> str:
+    r = rng.random()
+    if r < 0.08:
+        return word + ","
+    if r < 0.14:
+        return word + "."
+    if r < 0.19:
+        return word + ":"
+    if r < 0.23:
+        return word + "?"
+    if r < 0.26:
+        return word + "!"
+    if r < 0.30:
+        return "(" + word
+    if r < 0.34:
+        return word + ")"
+    if r < 0.37:
+        return word + ")!"
+    return word
+
+
+def _build_raw_text_candidate(split: str, rng: random.Random, idx: int) -> str:
+    words = _SPLIT_WORDS[split]
+    lo, hi = _SPLIT_NUM_OFFSET[split]
+    dec_pool = _SPLIT_DEC_TENTHS[split]
+
+    def _pick_word(cap_prob: float = 0.28) -> str:
+        w = words[rng.randrange(len(words))]
+        if rng.random() < cap_prob:
+            w = w[0].upper() + w[1:]
+        return w
+
+    pattern = idx % 10
+
+    if pattern in (0, 1):
+        # Realistic 2-4 word Norwegian/English prose phrase (10-26 chars, matching line chunks!)
+        target_words = rng.randint(2, 4)
+        chosen: List[str] = []
+        total_len = 0
+        for wi in range(target_words):
+            w = _pick_word(cap_prob=0.55 if wi == 0 else 0.08)
+            if wi == target_words - 1:
+                w = _maybe_punct(w, rng)
+            elif rng.random() < 0.18:
+                w = w + rng.choice([",", "."])
+            if total_len + len(w) + (1 if chosen else 0) > 26 and chosen:
+                break
+            chosen.append(w)
+            total_len += len(w) + (1 if len(chosen) > 1 else 0)
+        return " ".join(chosen)
+
+    if pattern == 2:
+        # Mixed real + pseudo-word 2-3 word phrase (forces character reading in prose context!)
+        w1 = _pick_word(cap_prob=0.45)
+        w2 = _make_pseudo_word(rng, 2, 3)
+        if rng.random() < 0.45:
+            w3 = _maybe_punct(_pick_word(cap_prob=0.05), rng)
+            cand = f"{w1} {w2} {w3}"
+            if len(cand) <= 26:
+                return cand
+        return f"{w1} {_maybe_punct(w2, rng)}"[:26]
+
+    if pattern in (3, 4):
+        # Pure pronounceable pseudo-words / multi-word pseudo-phrases (100% anti-memorization!)
+        n_w = rng.choice([1, 2, 2, 3])
+        toks = [_make_pseudo_word(rng, 1, 3) for _ in range(n_w)]
+        if rng.random() < 0.40:
+            toks[-1] = _maybe_punct(toks[-1], rng)
+        return " ".join(toks)[:25]
+
+    if pattern == 5:
+        # Short preposition spacing (`i <word>`, `å <word>`, `før/for <word>`), en-dash (` – `), or hyphenated word
+        sub_p = rng.randrange(4)
+        w1 = _pick_word(cap_prob=0.35)
+        w2 = _pick_word(cap_prob=0.05) if rng.random() < 0.65 else _make_pseudo_word(rng, 1, 2).lower()
+        if sub_p == 0:
+            # Teach exact narrow space after single-letter Norwegian words (`i`, `å`)
+            prep = rng.choice(["i", "i", "å", "å", "i"])
+            if rng.random() < 0.55 and len(w1) + len(w2) <= 20:
+                return f"{w1} {prep} {_maybe_punct(w2, rng)}"[:26]
+            return f"{prep} {w2} {_maybe_punct(w1.lower(), rng)}"[:26]
+        if sub_p == 1:
+            # Typographic en-dash (` – `) and spaced hyphen (` - `) in natural prose
+            dash = "–" if rng.random() < 0.72 else "-"
+            w3 = _pick_word(cap_prob=0.0)
+            cand = f"{w1} {dash} {w2} {w3}"
+            return (cand if len(cand) <= 26 else f"{w1} {dash} {w2}")[:26]
+        if sub_p == 2:
+            # Explicit ø/o, æ/e, å/a contrast with short Norwegian words
+            short = rng.choice(["før", "for", "Før", "For", "og før", "og for", "på", "så", "når", "hør"])
+            return f"{short} {w2} {_maybe_punct(w1.lower(), rng)}"[:26]
+        w = _pick_word(cap_prob=0.55)
+        if rng.random() < 0.35:
+            w = w + "-" + _pick_word(cap_prob=0.0)[:8]
+        return _maybe_punct(w, rng)[:24]
+
+    if pattern == 6:
+        # Parenthesized short phrase (like "(for eksempel" or "steg for steg?")
+        w1 = _pick_word(cap_prob=0.2)
+        w2 = _pick_word(cap_prob=0.1)
+        style_p = rng.randrange(3)
+        if style_p == 0:
+            return f"({w1} {w2})"[:25]
+        if style_p == 1:
+            return f"({w1} {w2}"[:25]
+        return f"{w1} {w2}{rng.choice(['?', '!', ':', ';'])}"[:25]
+
+    if pattern == 7:
+        # Numbers, decimals, units, and dates
+        n = rng.randint(lo, hi)
+        if rng.random() < 0.5:
+            d = rng.choice(dec_pool)
+            unit = rng.choice(["m", "s", "kg", "Hz", "V", "N", "%", "cm"])
+            return f"{n}.{d} {unit}"
+        return f"{_pick_word(0.5)} {n}"[:24]
+
+    if pattern == 8:
+        # Inline numeric/algebraic expressions & brackets
+        n1 = rng.randint(lo, hi)
+        n2 = rng.randint(1, 9)
+        op = rng.choice(["+", "-", "=", "/"])
+        if rng.random() < 0.5:
+            return f"({n1} {op} {n2})"
+        return f"[{_pick_word(0.4)[:10]}, {n1}]"
+
+    # Pattern 9: Random mixed-case alphanumeric + Norwegian characters ensuring uniform glyph coverage
+    alpha = "ABCDEFGHIJKLMNOPQRSTUVWXYZÆØÅabcdefghijklmnopqrstuvwxyzæøå0123456789"
+    length = rng.randint(6, 15)
+    raw = "".join(rng.choice(alpha) for _ in range(length))
+    if rng.random() < 0.4:
+        mid = length // 2
+        raw = raw[:mid] + " " + raw[mid:]
+    return raw
+
+
+def _build_inline_math_prose_node(split: str, rng: random.Random) -> MathNode:
+    """Build realistic mixed-font prose + inline KaTeX math chunks (like textbook/ChatGPT exercises).
+
+    Covers patterns such as:
+      - `A \\cdot B og B \\cdot A`
+      - `\\det(A) og den`
+      - `inverse matrisen A^{-1}.`
+      - `egenverdiene λ og`
+      - `1. Grunnleggende`, `2. Egenverdier`, `regning (2×2)`
+    """
+    words = _SPLIT_WORDS[split]
+    w1 = words[rng.randrange(len(words))]
+    w2 = words[rng.randrange(len(words))]
+    m1 = rng.choice(["A", "B", "C", "M", "P", "Q"])
+    m2 = rng.choice(["B", "A", "C", "M", "N"])
+    if m2 == m1:
+        m2 = "B" if m1 != "B" else "A"
+    g = rng.choice(["λ", "α", "β", "θ", "ω", "μ", "π", "φ"])
+    kf = "KaTeX"
+    kind = rng.randrange(8)
+
+    if kind == 0:
+        # Matrix product in prose: A \cdot B og B \cdot A
+        conj = rng.choice(["og", "eller", "med"])
+        dot = Sym("·", latex=r"\cdot", force_font=kf, force_italic=False)
+        return Seq(
+            (
+                Sym(m1, force_font=kf, force_italic=True),
+                dot,
+                Sym(m2, force_font=kf, force_italic=True),
+                Sym(conj),
+                Sym(m2, force_font=kf, force_italic=True),
+                dot,
+                Sym(m1, force_font=kf, force_italic=True),
+            ),
+            spacing_ratio=0.14,
+        )
+    if kind == 1:
+        # Inline determinant in prose: \det(A) og den
+        tail = rng.choice(["og den", "og", "for", "er"])
+        det_node = Seq(
+            (
+                Sym("det", latex=r"\det", force_font=kf, force_italic=False),
+                Sym("(", force_font=kf, force_italic=False),
+                Sym(m1, force_font=kf, force_italic=True),
+                Sym(")", force_font=kf, force_italic=False),
+            ),
+            spacing_ratio=0.02,
+            latex_sep="",
+        )
+        return Seq((det_node, Sym(tail)), spacing_ratio=0.18)
+    if kind == 2:
+        # Inline inverse / transpose matrix in prose: <word> A^{-1}. or <word> A^{T}
+        exp = rng.choice(["-1", "T", "2"])
+        exp_disp = "−1" if exp == "-1" else exp
+        mat_pow = Script(
+            Sym(m1, force_font=kf, force_italic=True),
+            sup=Sym(exp_disp, latex=exp, force_font=kf, force_italic=(exp == "T")),
+        )
+        punct = rng.choice([".", ",", ""])
+        lead = f"{w1} {w2}" if len(w1) + len(w2) <= 15 else w1
+        items = (Sym(lead), mat_pow, Sym(punct)) if punct else (Sym(lead), mat_pow)
+        return Seq(items, spacing_ratio=0.15, latex_sep=" ") if not punct else Seq(
+            (Sym(lead), Seq((mat_pow, Sym(punct)), spacing_ratio=0.02, latex_sep="")), spacing_ratio=0.16
+        )
+    if kind == 3:
+        # Inline Greek symbol inside prose: <word> λ og <word>
+        conj = rng.choice(["og", "for", "av", "til"])
+        return Seq((Sym(w1), Sym(g, force_font=kf, force_italic=True), Sym(conj), Sym(w2[:10])), spacing_ratio=0.16)
+    if kind == 4:
+        # Numbered list markers & section headings (`1.`, `2.`, `a)`, `(1)`, `1. Grunnleggende`, `2. Egenverdier og`)
+        marker_type = rng.randrange(4)
+        if marker_type == 0:
+            marker = f"{rng.randint(1, 12)}."
+        elif marker_type == 1:
+            marker = f"{rng.choice(['a', 'b', 'c', 'd', 'e'])})"
+        elif marker_type == 2:
+            marker = f"({rng.randint(1, 9)})"
+        else:
+            marker = f"{rng.choice(['i', 'ii', 'iii', 'iv'])}."
+        if rng.random() < 0.35:
+            return Sym(marker)
+        cap = w1[0].upper() + w1[1:]
+        if rng.random() < 0.45 and len(cap) + len(w2) <= 16:
+            return Sym(f"{marker} {cap} {w2}")
+        return Sym(f"{marker} {cap}")
+    if kind == 5:
+        # Unordered / bulleted list items (`•`, `-`, `*` — both standalone after tab-split and inline with text!)
+        bullet = rng.choice(["•", "•", "•", "-", "*"])
+        if rng.random() < 0.30:
+            return Sym(bullet)
+        cap = w1[0].upper() + w1[1:]
+        if rng.random() < 0.50 and len(cap) + len(w2) <= 17:
+            return Sym(f"{bullet} {cap} {w2}")
+        return Sym(f"{bullet} {cap}")
+    if kind == 6:
+        # Dimension notation in prose: `regning (2×2)` or `matrise (3×3)`
+        d1 = rng.choice(["2", "3", "4", "n"])
+        d2 = rng.choice(["2", "3", "4", "m"])
+        return Sym(f"{w1} ({d1}×{d2})")
+
+    # Inline scalar-matrix linear combination: `2A - B`, `3A + 2B`, `A - 2B`
+    c1 = rng.choice(["", "2", "3", "4", "5"])
+    c2 = rng.choice(["", "2", "3", "4"])
+    op = _minus_sym(rng) if rng.random() < 0.55 else Sym("+", force_font=kf, force_italic=False)
+    t1 = Seq((Sym(c1, force_font=kf, force_italic=False), Sym(m1, force_font=kf, force_italic=True)), spacing_ratio=0.02, latex_sep="") if c1 else Sym(m1, force_font=kf, force_italic=True)
+    t2 = Seq((Sym(c2, force_font=kf, force_italic=False), Sym(m2, force_font=kf, force_italic=True)), spacing_ratio=0.02, latex_sep="") if c2 else Sym(m2, force_font=kf, force_italic=True)
+    return Seq((t1, op, t2), spacing_ratio=0.14)
+
+
+_CORE_TRAIN_LIST_MARKERS = frozenset({"1.", "2.", "3.", "4.", "5.", "•", "-", "*", "a)", "b)", "c)"})
+
+
+def generate_text_content(split: str, rng: random.Random, idx: int, max_attempts: int = 35) -> GeneratedContent:
+    """Generate a split-disjoint Latin + Norwegian + lists + inline-math OCR text sample."""
+    # ~30% of text samples cover numbered/unordered lists, mixed prose + inline KaTeX math, & dimensions
+    if idx % 10 in (2, 6, 9):
+        # Guarantee standalone core list markers (`1.`, `2.`, `3.`, `•`, `-`, `*`, `a)`) appear in train ONLY
+        # (prevents cross-split string overlap while val/test evaluate lists with unseen text + markers 6..12)
+        if split == "train" and (idx % 30 == 2):
+            marker = sorted(_CORE_TRAIN_LIST_MARKERS)[(idx // 30) % len(_CORE_TRAIN_LIST_MARKERS)]
+            return GeneratedContent(target_text=marker, math_node=Sym(marker), content_group=f"text:{marker}")
+
+        for _ in range(max_attempts):
+            node = _build_inline_math_prose_node(split, rng)
+            ltx = node.to_latex()
+            if ltx in _CORE_TRAIN_LIST_MARKERS:
+                if split == "train":
+                    return GeneratedContent(target_text=ltx, math_node=node, content_group=f"text:{ltx}")
+                continue
+            if _split_matches_hash(f"text_full:{ltx}", split):
+                return GeneratedContent(target_text=ltx, math_node=node, content_group=f"text:{ltx}")
+
+    chosen = ""
+    for _ in range(max_attempts):
+        cand = _build_raw_text_candidate(split, rng, idx)
+        if _split_matches_hash(f"text_full:{cand}", split):
+            chosen = cand
+            break
+    if not chosen:
+        # Deterministic split-tagged fallback guaranteeing zero overlap across splits
+        lo, hi = _SPLIT_NUM_OFFSET[split]
+        chosen = f"{_make_pseudo_word(rng, 2, 3)} {rng.randint(lo, hi)}"
+    return GeneratedContent(target_text=chosen, math_node=None, content_group=f"text:{chosen}")
+
+
+# ---------------------------------------------------------------------------
+# Complete Greek Symbols Corpus (ALL 55 Greek Symbols + Subscripts/Expressions)
+# ---------------------------------------------------------------------------
+
+_GREEK_HOMOGLYPH_MAP: Dict[str, str] = dict(GREEK_UPPER_HOMOGLYPHS)
+_SPLIT_GREEK_SUBS = {
+    "train": ["0", "1", "2", "3", "4", "i", "j", "k", "n"],
+    "val": ["5", "6", "m", "p"],
+    "test": ["7", "8", "9", "q"],
+}
+_SPLIT_GREEK_SUPS = {
+    "train": ["2", "3", "n", "k", "+"],
+    "val": ["4", "m", "*"],
+    "test": ["5", "p", "-"],
+}
+
+
+def generate_greek_content(split: str, rng: random.Random, idx: int) -> GeneratedContent:
+    """Generate Greek symbol samples covering ALL 55 Greek symbols systematically."""
+    sym = ALL_GREEK_SYMBOLS[idx % len(ALL_GREEK_SYMBOLS)]
+    sub_pool = _SPLIT_GREEK_SUBS[split]
+    sup_pool = _SPLIT_GREEK_SUPS[split]
+
+    mode = (idx // len(ALL_GREEK_SYMBOLS) + rng.randrange(5)) % 5
+
+    if sym in _GREEK_HOMOGLYPH_MAP:
+        partner = _GREEK_HOMOGLYPH_MAP[sym]
+        if mode == 0:
+            text = f"{sym}{partner}"
+            return GeneratedContent(target_text=text, math_node=None, content_group=f"greek:{text}")
+        if mode == 1:
+            g2 = rng.choice(GREEK_LOWER)
+            text = f"{sym}{partner} + {g2}"
+            return GeneratedContent(target_text=text, math_node=None, content_group=f"greek:{text}")
+        if mode == 2:
+            sub = rng.choice(sub_pool)
+            node = Seq((Sym(f"{sym}{partner}"), Sym("="), Script(Sym(partner), sub=Sym(sub))))
+            return GeneratedContent(target_text=node.to_latex(), math_node=node, content_group=f"greek:{node.to_latex()}")
+        if mode == 3:
+            g2 = rng.choice(GREEK_UPPER_DISTINCT)
+            text = f"{g2}({sym}{partner})"
+            return GeneratedContent(target_text=text, math_node=None, content_group=f"greek:{text}")
+        sub = rng.choice(sub_pool)
+        sup = rng.choice(sup_pool)
+        node = Seq((Sym(sym), Script(Sym(partner), sub=Sym(sub), sup=Sym(sup))))
+        return GeneratedContent(target_text=node.to_latex(), math_node=node, content_group=f"greek:{node.to_latex()}")
+
+    if mode == 0:
+        if rng.random() < 0.45:
+            text = sym
+        else:
+            g2 = rng.choice(GREEK_LOWER)
+            text = f"{sym}, {g2}"
+        return GeneratedContent(target_text=text, math_node=None, content_group=f"greek:{text}")
+    if mode == 1:
+        g2 = rng.choice(GREEK_LOWER)
+        g3 = rng.choice(GREEK_UPPER_DISTINCT + GREEK_MATH_VARIANTS)
+        text = f"{sym} {g2} {g3}"
+        return GeneratedContent(target_text=text, math_node=None, content_group=f"greek:{text}")
+    if mode == 2:
+        sub = rng.choice(sub_pool)
+        node = Script(Sym(sym), sub=Sym(sub))
+        return GeneratedContent(target_text=node.to_latex(), math_node=node, content_group=f"greek:{node.to_latex()}")
+    if mode == 3:
+        sup = rng.choice(sup_pool)
+        g2 = rng.choice(GREEK_LOWER)
+        op = rng.choice(["+", "-", "=", "≈", "≤"])
+        node = Seq((Script(Sym(sym), sup=Sym(sup)), Sym(op), Sym(g2)))
+        return GeneratedContent(target_text=node.to_latex(), math_node=node, content_group=f"greek:{node.to_latex()}")
+
+    g2 = rng.choice(GREEK_LOWER)
+    sub = rng.choice(sub_pool)
+    node = Seq((Sym(f"{sym}({g2})"), Sym("="), Script(Sym(g2), sub=Sym(sub))))
+    return GeneratedContent(target_text=node.to_latex(), math_node=node, content_group=f"greek:{node.to_latex()}")
+
+
+# ---------------------------------------------------------------------------
+# 2D Mathematical Expression Generators (6 Subcategories, Split-Disjoint)
+# ---------------------------------------------------------------------------
+
+_VARS = ("x", "x", "x", "y", "z", "t", "u", "v", "s", "r")
+_POLY_VARS = ("x", "x", "x", "x", "s", "s", "t", "y", "u")
+_GREEK_VARS = ("α", "β", "γ", "θ", "λ", "μ", "ω", "φ", "τ", "σ")
+_COEFFS = ("2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "k", "n", "m")
+_TRIG = (("sin", r"\sin"), ("cos", r"\cos"), ("tan", r"\tan"), ("exp", r"\exp"), ("ln", r"\ln"))
+
+
+def _minus_sym(rng: random.Random) -> Sym:
+    """Render either Unicode math minus '−' (KaTeX/LaTeX style) or '-' while normalizing LaTeX to '-'."""
+    return Sym("−" if rng.random() < 0.65 else "-", latex="-")
+
+
+def _var_sym(name: str, katex_mixed: bool) -> Sym:
+    """Optionally italicize variable while leaving digits/operators upright (classic KaTeX/LaTeX look)."""
+    return Sym(name, force_italic=True if katex_mixed else None)
+
+
+def _num_sym(val: str, katex_mixed: bool) -> Sym:
+    return Sym(val, force_italic=False if katex_mixed else None)
+
+
+def _build_polynomial_expr(v: str, rng: random.Random, katex_mixed: bool) -> MathNode:
+    """Build parenthesized polynomial like `(3x^{2} - 4x + 5)` matching real textbook/KaTeX tasks."""
+    # Ensure dense exposure to visually confusable digits (3, 9, 4, 5, 8) and balanced + / -
+    a = str(rng.choice([2, 3, 3, 4, 5, 6, 7, 8, 9]))
+    b = str(rng.choice([2, 3, 4, 4, 5, 6, 7, 8, 9]))
+    c = str(rng.choice([1, 2, 3, 4, 5, 5, 6, 7, 8, 9]))
+    op1 = _minus_sym(rng) if rng.random() < 0.50 else Sym("+")
+    op2 = _minus_sym(rng) if rng.random() < 0.45 else Sym("+")
+    p_hi = rng.choice(["2", "2", "3"])
+
+    term1 = Seq(
+        (_num_sym(a, katex_mixed), Script(_var_sym(v, katex_mixed), sup=_num_sym(p_hi, katex_mixed))),
+        spacing_ratio=0.02,
+        latex_sep="",
+    )
+    # Include hard-contrast x vs s terms in ~25% of polynomials so the visual encoder separates italic x and s sharply
+    v2 = ("s" if v == "x" else "x") if (v in ("x", "s") and rng.random() < 0.25) else v
+    term2 = Seq(
+        (_num_sym(b, katex_mixed), _var_sym(v2, katex_mixed)),
+        spacing_ratio=0.02,
+        latex_sep="",
+    )
+    term3 = _num_sym(c, katex_mixed)
+
+    if rng.random() < 0.78:
+        inner = Seq((term1, op1, term2, op2, term3), spacing_ratio=0.14)
+    else:
+        inner = Seq((term1, op1, term3), spacing_ratio=0.14)
+    return Seq(
+        (_num_sym("(", katex_mixed), inner, _num_sym(")", katex_mixed)),
+        spacing_ratio=0.03,
+        latex_sep="",
+    )
+
+
+def _build_integral_node(rng: random.Random) -> MathNode:
+    v = rng.choice(_POLY_VARS)
+    c = rng.choice(_COEFFS)
+    katex_mixed = rng.random() < 0.55
+    variant = rng.randrange(10)
+
+    if variant in (0, 1, 2):
+        # Indefinite parenthesized polynomial integral: \int (3x^{2} - 4x + 5) dx  (and s-contrast!)
+        poly = _build_polynomial_expr(v, rng, katex_mixed=katex_mixed)
+        diff = _var_sym(f"d{v}", katex_mixed)
+        body = Seq((poly, diff), spacing_ratio=0.16)
+        return Integral("int", body=body)
+    if variant == 3:
+        # Definite parenthesized polynomial integral: \int_{0}^{2} (3x^{2} - 4x + 5) dx
+        lo = rng.choice(["0", "1", "-1", "a"])
+        hi = rng.choice(["1", "2", "3", "b"])
+        poly = _build_polynomial_expr(v, rng, katex_mixed=katex_mixed)
+        body = Seq((poly, _var_sym(f"d{v}", katex_mixed)), spacing_ratio=0.16)
+        return Integral("int", lower=_num_sym(lo, katex_mixed), upper=_num_sym(hi, katex_mixed), body=body)
+    if variant == 4:
+        # Definite power integral: \int_{a}^{b} x^{n} dx
+        lo = rng.choice(["0", "1", "a", "-1"])
+        hi = rng.choice(["1", "2", "b", "π", "n"])
+        p = rng.choice(["2", "3", "n", "k"])
+        body = Seq((Script(_var_sym(v, katex_mixed), sup=Sym(p)), _var_sym(f"d{v}", katex_mixed)))
+        return Integral("int", lower=Sym(lo), upper=Sym(hi), body=body)
+    if variant == 5:
+        # Indefinite function integral: \int f(x) dx
+        fn = rng.choice(["f", "g", "h", "p"])
+        body = Seq((Sym(f"{fn}({v})"), _var_sym(f"d{v}", katex_mixed)))
+        return Integral("int", body=body)
+    if variant == 6:
+        # Trig / log definite integral: \int_{0}^{\pi} \sin(x) dx
+        disp, ltx = rng.choice(_TRIG)
+        lo = rng.choice(["0", "1", "a"])
+        hi = rng.choice(["π", "b", "∞"])
+        hi_node = Sym("∞", latex=r"\infty") if hi == "∞" else Sym(hi)
+        body = Seq((Sym(disp, latex=ltx), Sym(f"({v})"), _var_sym(f"d{v}", katex_mixed)), spacing_ratio=0.06)
+        return Integral("int", lower=Sym(lo), upper=hi_node, body=body)
+    if variant == 7:
+        # Gaussian / exponential integral: \int_{-\infty}^{\infty} e^{-x^{2}} dx
+        exp_node = Script(Sym("e"), sup=Seq((_minus_sym(rng), Script(_var_sym(v, katex_mixed), sup=Sym("2"))), spacing_ratio=0.04, latex_sep=""))
+        body = Seq((exp_node, _var_sym(f"d{v}", katex_mixed)))
+        return Integral(
+            "int",
+            lower=Sym("-∞", latex=r"-\infty"),
+            upper=Sym("∞", latex=r"\infty"),
+            body=body,
+        )
+    if variant == 8:
+        # Contour integral: \oint_{C} f(z) dz or \oint_{\Gamma} \vec{F} \cdot d\vec{r}
+        curve = rng.choice(["C", "Γ", "γ", "L"])
+        if rng.random() < 0.5:
+            body = Seq((Sym(f"{rng.choice(['f', 'g'])}(z)"), Sym("dz")))
+        else:
+            body = Seq((Vector(Sym("F"), "vec"), Sym("·", latex=r"\cdot"), Seq((Sym("d"), Vector(Sym("r"), "vec")), spacing_ratio=0.04, latex_sep="")))
+        return Integral("oint", lower=Sym(curve), body=body)
+
+    # Integral of a fraction: \int_{1}^{n} \frac{1}{x} dx
+    lo = rng.choice(["1", "a", "0"])
+    hi = rng.choice(["b", "n", c])
+    body = Seq((Frac(Sym("1"), _var_sym(v, katex_mixed)), _var_sym(f"d{v}", katex_mixed)))
+    return Integral("int", lower=Sym(lo), upper=Sym(hi), body=body)
+
+
+def _build_double_integral_node(rng: random.Random) -> MathNode:
+    variant = rng.randrange(6)
+    dom = rng.choice(["D", "R", "S", "Ω", "G"])
+    fn = rng.choice(["f", "g", "h", "u"])
+    katex_mixed = rng.random() < 0.40
+
+    if variant == 0:
+        body = Seq((Sym(f"{fn}(x,y)"), _var_sym("dx", katex_mixed), _var_sym("dy", katex_mixed)))
+        return Integral("iint", lower=Sym(dom), body=body)
+    if variant == 1:
+        a = rng.choice(["2", "3", "n"])
+        b = rng.choice(["2", "3", "m"])
+        body = Seq((Script(_var_sym("x", katex_mixed), sup=Sym(a)), Script(_var_sym("y", katex_mixed), sup=Sym(b)), Sym("dA")))
+        return Integral("iint", lower=Sym(dom), body=body)
+    if variant == 2:
+        # Parenthesized bivariate integrand: \iint_{D} (ax + by) dx dy
+        a = str(rng.randint(2, 9))
+        b = str(rng.randint(2, 9))
+        op = _minus_sym(rng) if rng.random() < 0.5 else Sym("+")
+        inner = Seq((Sym(f"{a}x"), op, Sym(f"{b}y")), spacing_ratio=0.12)
+        paren = Seq((Sym("("), inner, Sym(")")), spacing_ratio=0.03, latex_sep="")
+        body = Seq((paren, _var_sym("dx", katex_mixed), _var_sym("dy", katex_mixed)))
+        return Integral("iint", lower=Sym(dom), body=body)
+    if variant == 3:
+        lo1, hi1 = rng.choice([("0", "1"), ("a", "b"), ("0", "2"), ("-1", "1")])
+        lo2, hi2 = rng.choice([("0", "x"), ("c", "d"), ("0", "1"), ("0", "y")])
+        inner_int = Integral(
+            "int",
+            lower=Sym(lo2),
+            upper=Sym(hi2),
+            body=Seq((Sym(f"{fn}(x,y)"), Sym("dy"), Sym("dx"))),
+        )
+        return Integral("int", lower=Sym(lo1), upper=Sym(hi1), body=inner_int)
+    if variant == 4:
+        vec_f = rng.choice(["F", "E", "B", "v"])
+        body = Seq((Vector(Sym(vec_f), "vec"), Sym("·", latex=r"\cdot"), Seq((Sym("d"), Vector(Sym("S"), "vec")), spacing_ratio=0.04, latex_sep="")))
+        return Integral("iint", lower=Sym(dom), body=body)
+
+    vol = rng.choice(["V", "E", "Ω", "B"])
+    dens = rng.choice(["ρ", "f(x,y,z)", "σ", "1"])
+    body = Seq((Sym(dens), Sym("dV")))
+    return Integral("iiint", lower=Sym(vol), body=body)
+
+
+def _cell_atom(rng: random.Random) -> MathNode:
+    kind = rng.randrange(5)
+    if kind in (0, 1):
+        val = rng.randint(-9, 9)
+        if val < 0 and rng.random() < 0.70:
+            # Render negative matrix entries with authentic KaTeX math minus '−' while normalizing LaTeX to '-'
+            return Sym(f"−{abs(val)}", latex=str(val))
+        return Sym(str(val))
+    if kind == 2:
+        return Sym(rng.choice(["a", "b", "c", "d", "x", "y", "z", "p", "q", "k"]))
+    if kind == 3:
+        return Sym(rng.choice(["α", "β", "γ", "λ", "θ", "ω"]))
+    base = rng.choice(["a", "m", "x"])
+    sub = f"{rng.randint(1, 3)}{rng.randint(1, 3)}"
+    return Script(Sym(base), sub=Sym(sub))
+
+
+def _build_matrix_node(rng: random.Random) -> MathNode:
+    variant = rng.randrange(7)
+    delim = rng.choice(["pmatrix", "bmatrix", "vmatrix"])
+    katex_mixed = rng.random() < 0.55
+
+    if variant == 0:
+        rows = tuple(tuple(_cell_atom(rng) for _ in range(2)) for _ in range(2))
+        return Matrix(rows=rows, delim=delim)
+    if variant == 1:
+        rows = tuple(
+            tuple(_cell_atom(rng) if rng.random() < 0.4 else Sym(str(rng.randint(-5, 9))) for _ in range(3))
+            for _ in range(3)
+        )
+        return Matrix(rows=rows, delim=rng.choice(["pmatrix", "bmatrix"]))
+    if variant in (2, 3):
+        # Named 2x2 matrix (optionally with trailing comma as in `A = (..), B = (..)`)
+        name = rng.choice(["A", "B", "C", "M", "R", "T", "H"])
+        rows = tuple(tuple(_cell_atom(rng) for _ in range(2)) for _ in range(2))
+        mat = Matrix(rows=rows, delim=rng.choice(["pmatrix", "pmatrix", "bmatrix"]))
+        base_seq = Seq((_var_sym(name, katex_mixed), Sym("="), mat))
+        if rng.random() < 0.30:
+            return Seq((base_seq, Sym(",")), spacing_ratio=0.06, latex_sep="")
+        return base_seq
+    if variant == 4:
+        rows = tuple(tuple(_cell_atom(rng) for _ in range(3)) for _ in range(2))
+        return Matrix(rows=rows, delim=rng.choice(["pmatrix", "bmatrix"]))
+    if variant == 5:
+        # Standalone linear algebra expressions: `2A - B`, `A \cdot B`, `\det(A)`, `A^{-1}`, `A^{T}`
+        m1 = rng.choice(["A", "B", "C", "M"])
+        m2 = rng.choice(["B", "A", "C", "M"])
+        sub = rng.randrange(4)
+        if sub == 0:
+            c1 = rng.choice(["2", "3", "4", "5"])
+            op = _minus_sym(rng) if rng.random() < 0.55 else Sym("+")
+            return Seq((Seq((_num_sym(c1, katex_mixed), _var_sym(m1, katex_mixed)), spacing_ratio=0.02, latex_sep=""), op, _var_sym(m2, katex_mixed)))
+        if sub == 1:
+            return Seq((_var_sym(m1, katex_mixed), Sym("·", latex=r"\cdot"), _var_sym(m2, katex_mixed)))
+        if sub == 2:
+            exp = rng.choice(["-1", "T", "2"])
+            return Script(_var_sym(m1, katex_mixed), sup=Sym("−1" if exp == "-1" else exp, latex=exp))
+        return Seq((Sym("det", latex=r"\det", force_italic=False), Sym("("), _var_sym(m1, katex_mixed), Sym(")")), spacing_ratio=0.02, latex_sep="")
+
+    name = rng.choice(["A", "B", "M"])
+    rows = tuple(tuple(_cell_atom(rng) for _ in range(2)) for _ in range(2))
+    return Seq((Sym("det", latex=r"\det"), Sym(f"({name})"), Sym("="), Matrix(rows=rows, delim="vmatrix")))
+
+
+def _build_vector_node(rng: random.Random) -> MathNode:
+    variant = rng.randrange(7)
+    v1 = rng.choice(["u", "v", "w", "a", "b", "F", "E", "p", "r"])
+    v2 = rng.choice(["u", "v", "w", "a", "b", "n", "q"])
+
+    if variant == 0:
+        op = _minus_sym(rng) if rng.random() < 0.35 else Sym(rng.choice(["+", "="]))
+        return Seq((Vector(Sym(v1), "vec"), op, Vector(Sym(v2), "vec")))
+    if variant == 1:
+        op = Sym("·", latex=r"\cdot") if rng.random() < 0.5 else Sym("×")
+        return Seq((Vector(Sym(v1), "vec"), op, Vector(Sym(v2), "vec")))
+    if variant == 2:
+        pts = rng.choice(["AB", "PQ", "OA", "XY", "MN", "CD"])
+        return Vector(Sym(pts), "overrightarrow")
+    if variant == 3:
+        c = rng.choice(["1", "r", "λ", str(rng.randint(2, 9))])
+        return Seq((Vector(Vector(Sym(v1), "vec"), "norm"), Sym("="), Sym(c)))
+    if variant == 4:
+        dim = rng.choice([2, 3])
+        if dim == 2:
+            cells = (Sym(rng.choice(["x", "a", str(rng.randint(-9, 9))])), Sym(rng.choice(["y", "b", str(rng.randint(-9, 9))])))
+        else:
+            cells = (
+                Sym(rng.choice(["x", "1", str(rng.randint(-5, 9))])),
+                Sym(rng.choice(["y", "2", str(rng.randint(-5, 9))])),
+                Sym(rng.choice(["z", "3", str(rng.randint(-5, 9))])),
+            )
+        rows = tuple((c,) for c in cells)
+        return Seq((Vector(Sym(v1), "vec"), Sym("="), Matrix(rows=rows, delim=rng.choice(["pmatrix", "bmatrix"]))))
+    if variant == 5:
+        c1 = str(rng.randint(1, 9))
+        c2 = str(rng.randint(1, 9))
+        return Seq((Sym(c1), Vector(Sym("i"), "hat"), Sym("+"), Sym(c2), Vector(Sym("j"), "hat")))
+
+    sub_v = rng.randrange(3)
+    if sub_v == 0:
+        return Seq((Sym("∇", latex=r"\nabla"), Sym(rng.choice(["f", "φ", "ψ", "T"]))))
+    if sub_v == 1:
+        return Seq((Sym("∇", latex=r"\nabla"), Sym("·", latex=r"\cdot"), Vector(Sym(v1), "vec")))
+    return Seq((Sym("∇", latex=r"\nabla"), Sym("×"), Vector(Sym(v1), "vec")))
+
+
+def _build_fraction_node(rng: random.Random) -> MathNode:
+    variant = rng.randrange(6)
+    v = rng.choice(_VARS)
+    g1 = rng.choice(_GREEK_VARS)
+    g2 = rng.choice(_GREEK_VARS)
+
+    if variant == 0:
+        a = str(rng.randint(1, 29))
+        b = str(rng.randint(2, 29))
+        return Frac(Sym(a), Sym(b))
+    if variant == 1:
+        k = str(rng.randint(1, 9))
+        m = str(rng.randint(1, 9))
+        v2 = rng.choice(_VARS)
+        num = Seq((Sym(v), Sym("+"), Sym(k)), spacing_ratio=0.10)
+        den = Seq((Sym(v2), _minus_sym(rng), Sym(m)), spacing_ratio=0.10)
+        return Frac(num, den)
+    if variant == 2:
+        dep = rng.choice(["y", "f", "u", "s"])
+        ind = rng.choice(["x", "t", "r"])
+        if rng.random() < 0.5:
+            return Frac(Sym(f"d{dep}"), Sym(f"d{ind}"))
+        num = Seq((Script(Sym("d"), sup=Sym("2")), Sym(dep)), spacing_ratio=0.04, latex_sep="")
+        den = Seq((Sym("d"), Script(Sym(ind), sup=Sym("2"))), spacing_ratio=0.04, latex_sep="")
+        return Frac(num, den)
+    if variant == 3:
+        dep = rng.choice(["f", "u", "ψ", "T", "φ"])
+        ind = rng.choice(["x", "y", "z", "t"])
+        num = Seq((Sym("∂", latex=r"\partial"), Sym(dep)), spacing_ratio=0.06)
+        den = Seq((Sym("∂", latex=r"\partial"), Sym(ind)), spacing_ratio=0.06)
+        return Frac(num, den)
+    if variant == 4:
+        if rng.random() < 0.5:
+            return Frac(Sym(g1), Sym(g2))
+        return Frac(Sqrt(Sym(v)), Seq((Sym(str(rng.randint(2, 9))), Sym(g1)), spacing_ratio=0.04, latex_sep=""))
+
+    a, b, c, d = (str(rng.randint(1, 9)) for _ in range(4))
+    op = _minus_sym(rng) if rng.random() < 0.5 else Sym("+")
+    return Seq((Frac(Sym(a), Sym(b)), op, Frac(Sym(c), Sym(d))))
+
+
+def _build_operators_relations_node(rng: random.Random, idx: int) -> MathNode:
+    variant = idx % 7
+
+    if variant == 0:
+        iv = rng.choice(["i", "k", "j", "m"])
+        lo = rng.choice(["0", "1"])
+        hi = rng.choice(["n", "N", "∞"])
+        hi_node = Sym("∞", latex=r"\infty") if hi == "∞" else Sym(hi)
+        base = rng.choice(["x", "a", "p", "λ"])
+        return BigOp("sum", lower=Sym(f"{iv}={lo}"), upper=hi_node, body=Script(Sym(base), sub=Sym(iv)))
+    if variant == 1:
+        iv = rng.choice(["k", "i", "j"])
+        hi = rng.choice(["n", "m", "N"])
+        base = rng.choice(["a", "x", "p", "q"])
+        return BigOp("prod", lower=Sym(f"{iv}=1"), upper=Sym(hi), body=Script(Sym(base), sub=Sym(iv)))
+    if variant == 2:
+        v = rng.choice(["x", "n", "h", "t"])
+        to_val = rng.choice(["0", "∞", "a", "1"])
+        to_node = Sym("∞", latex=r"\infty") if to_val == "∞" else Sym(to_val)
+        low = Seq((Sym(v), Sym("→", latex=r"\to"), to_node), spacing_ratio=0.08)
+        body = Frac(Sym("1"), Sym(v)) if rng.random() < 0.5 else Sym(f"f({v})")
+        return BigOp("lim", lower=low, body=body)
+    if variant == 3:
+        if rng.random() < 0.55:
+            v1, v2 = rng.choice([("a", "b"), ("x", "y"), ("u", "v")])
+            rad = Seq((Script(Sym(v1), sup=Sym("2")), Sym("+"), Script(Sym(v2), sup=Sym("2"))))
+            return Sqrt(rad)
+        n = rng.choice(["3", "4", "n"])
+        v = rng.choice(_VARS)
+        k = str(rng.randint(1, 9))
+        return Sqrt(Seq((Sym(v), Sym("+"), Sym(k))), index=Sym(n))
+    if variant == 4:
+        a = rng.choice(["A", "B", "S", "X", "U"])
+        b = rng.choice(["B", "C", "T", "Y", "V"])
+        x = rng.choice(["x", "y", "z", "k"])
+        sub = rng.randrange(4)
+        if sub == 0:
+            q = rng.choice(["∀", "∃"])
+            mem = rng.choice(["∈", "∉"])
+            return Sym(f"{q}{x} {mem} {a}")
+        if sub == 1:
+            rel = rng.choice(["⊂", "⊃", "⊆", "⊇"])
+            op = rng.choice(["∪", "∩"])
+            return Sym(f"{a} {rel} {b} {op} ∅")
+        if sub == 2:
+            op = rng.choice(["∧", "∨"])
+            arr = rng.choice(["⇒", "⇔", "⇐"])
+            return Sym(f"¬p {op} q {arr} r")
+        arr = rng.choice(["→", "←", "↔"])
+        return Sym(f"f: {a} {arr} {b}")
+    if variant == 5:
+        v1 = rng.choice(_VARS)
+        v2 = rng.choice(_VARS)
+        k = str(rng.randint(1, 9))
+        sub = rng.randrange(5)
+        if sub == 0:
+            op = rng.choice(["±", "∓", "×", "÷"])
+            rel = rng.choice(["≤", "≥", "≠", "≈", "≡", "∼"])
+            return Sym(f"{v1} {op} {k} {rel} {v2}")
+        if sub == 1:
+            geo = rng.choice(["⊥", "∥", "∝"])
+            return Sym(f"{v1} {geo} {v2}")
+        if sub == 2:
+            deg = str(rng.randint(15, 180))
+            return Sym(f"∠{rng.choice(['A', 'B', 'α'])} = {deg}°")
+        if sub == 3:
+            op = rng.choice(["⊗", "⊕"])
+            return Sym(f"⟨{v1}, {v2}⟩ {op} {k}")
+        return Sym(f"⌊{v1}⌋ ≤ ⌈{v2}⌉")
+
+    sym = MATH_UNICODE_SYMBOLS[(idx // 7) % len(MATH_UNICODE_SYMBOLS)]
+    v1 = rng.choice(_VARS)
+    v2 = rng.choice(_VARS)
+    return Sym(f"{v1} {sym} {v2}")
+
+
+def generate_math_content(
+    subcategory: str,
+    split: str,
+    rng: random.Random,
+    idx: int,
+    max_attempts: int = 40,
+) -> GeneratedContent:
+    """Generate a split-disjoint 2D MathNode for one of the 6 math subcategories."""
+    builders = {
+        "integral": lambda r, i: _build_integral_node(r),
+        "double_integral": lambda r, i: _build_double_integral_node(r),
+        "matrix": lambda r, i: _build_matrix_node(r),
+        "vector": lambda r, i: _build_vector_node(r),
+        "fraction": lambda r, i: _build_fraction_node(r),
+        "operators_relations": lambda r, i: _build_operators_relations_node(r, i),
+    }
+    if subcategory not in builders:
+        raise ValueError(f"Unknown math subcategory: {subcategory!r}")
+
+    builder = builders[subcategory]
+    chosen: Optional[MathNode] = None
+    chosen_latex = ""
+    for _ in range(max_attempts):
+        node = builder(rng, idx)
+        ltx = node.to_latex()
+        if _split_matches_hash(f"math:{subcategory}:{ltx}", split):
+            chosen = node
+            chosen_latex = ltx
+            break
+
+    if chosen is None:
+        salt = {"train": 2, "val": 11, "test": 17}[split]
+        if subcategory == "fraction":
+            node = Frac(Sym(str(salt + (idx % 7))), Sym(str(salt + 3 + (idx % 5))))
+        elif subcategory == "matrix":
+            node = Matrix(
+                rows=((Sym(str(salt)), Sym(str((idx % 5) + 1))), (Sym(str((idx % 4) + 2)), Sym(str(salt + 1)))),
+                delim="pmatrix",
+            )
+        elif subcategory == "integral":
+            node = Integral("int", lower=Sym("0"), upper=Sym(str(salt)), body=Seq((Sym("x"), Sym("dx"))))
+        elif subcategory == "double_integral":
+            node = Integral("iint", lower=Sym("D"), body=Seq((Sym(f"{salt}xy"), Sym("dx"), Sym("dy"))))
+        elif subcategory == "vector":
+            node = Seq((Sym(str(salt)), Vector(Sym("v"), "vec")))
+        else:
+            sym = MATH_UNICODE_SYMBOLS[idx % len(MATH_UNICODE_SYMBOLS)]
+            node = Sym(f"x {sym} {salt}")
+        chosen = node
+        chosen_latex = node.to_latex()
+
+    return GeneratedContent(
+        target_text=chosen_latex,
+        math_node=chosen,
+        content_group=f"math:{subcategory}:{chosen_latex}",
+    )

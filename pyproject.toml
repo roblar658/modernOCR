@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ocr-strata-trainer"
+version = "0.2.0"
+description = "Early-stage stratified OCR training pipeline (2D CNN + Transformer) for 10 free-license fonts + KaTeX, all size and bold/italic/underline combinations, all 55 Greek symbols, and 2D mathematical expressions."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "torch>=2.5.0",
+    "Pillow>=10.0.0",
+    "numpy>=1.26.0",
+    "fonttools>=4.50.0",
+    "matplotlib>=3.8.0",
+    "tqdm>=4.66.0",
+    "pandas>=2.2.0",
+    "scikit-learn>=1.5.0",
+    "pytest>=8.0.0",
+]
+
+[project.scripts]
+ocr-strata = "ocr_strata.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
