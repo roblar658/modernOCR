@@ -304,3 +304,65 @@ def plot_prediction_gallery(
     fig.savefig(output_path)
     plt.close(fig)
     return output_path
+
+
+def plot_self_feedback_curves(history_path: Path, output_path: Path) -> Path:
+    """Plot closed-loop self-feedback progression: probe accuracy, self-correction rate, and val metrics."""
+    with Path(history_path).open("r", encoding="utf-8") as f:
+        data = json.load(f)
+
+    base = data["baseline_val"]
+    rounds = data["rounds"]
+    xs = [0] + [r["round"] for r in rounds]
+
+    fig, axes = plt.subplots(1, 3, figsize=(16.5, 4.8), dpi=140)
+    fig.suptitle(
+        "Closed-Loop Self-Feedback OCR Training (Generate -> Render -> OCR -> Verify -> Learn)",
+        fontsize=12.5,
+        fontweight="bold",
+    )
+
+    # Panel 1: Probe Exact Match & Immediate Self-Correction Rate
+    r_nums = [r["round"] for r in rounds]
+    axes[0].plot(r_nums, [r["probe_exact_match"] * 100.0 for r in rounds], label="Probe Exact Match %", marker="o")
+    axes[0].plot(r_nums, [r["self_correction_rate"] * 100.0 for r in rounds], label="Self-Correction Rate %", marker="s")
+    axes[0].set_title("Self-Audit & Immediate Error Correction")
+    axes[0].set_xlabel("Self-Feedback Round")
+    axes[0].set_ylabel("Percentage (%)")
+    axes[0].set_ylim(0, 105)
+    axes[0].grid(alpha=0.3)
+    axes[0].legend()
+
+    # Panel 2: Fixed Validation CER, TER & Exact Match (Round 0 = Baseline)
+    val_cer = [base["cer"] * 100.0] + [r["val_cer"] * 100.0 for r in rounds]
+    val_ter = [base["ter"] * 100.0] + [r["val_ter"] * 100.0 for r in rounds]
+    val_em = [base["exact_match"] * 100.0] + [r["val_exact_match"] * 100.0 for r in rounds]
+    ax2_r = axes[1].twinx()
+    l1 = axes[1].plot(xs, val_cer, label="Val CER (%)", color="#d95f02", marker="o")
+    l2 = axes[1].plot(xs, val_ter, label="Val TER (%)", color="#7570b3", marker="s")
+    l3 = ax2_r.plot(xs, val_em, label="Val Exact Match (%)", color="#1b9e77", marker="^")
+    axes[1].set_title("Fixed Validation Set (3,120 Unseen Samples)")
+    axes[1].set_xlabel("Round (0 = Pre-Feedback Baseline)")
+    axes[1].set_ylabel("Error Rate (%)")
+    ax2_r.set_ylabel("Exact Match (%)")
+    axes[1].grid(alpha=0.3)
+    lines = l1 + l2 + l3
+    axes[1].legend(lines, [ln.get_label() for ln in lines], loc="center right", fontsize=8)
+
+    # Panel 3: Per-domain Validation Exact Match
+    for dom in ("text", "greek", "math"):
+        b_em = base.get("by_domain_em", {}).get(dom, 0.0) * 100.0
+        vals = [b_em] + [r["val_domain_em"].get(dom, 0.0) * 100.0 for r in rounds]
+        axes[2].plot(xs, vals, label=f"{dom.capitalize()} EM %", marker="o")
+    axes[2].set_title("Validation Exact Match by Domain")
+    axes[2].set_xlabel("Round (0 = Pre-Feedback Baseline)")
+    axes[2].set_ylabel("Exact Match (%)")
+    axes[2].set_ylim(50, 100)
+    axes[2].grid(alpha=0.3)
+    axes[2].legend()
+
+    plt.tight_layout()
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(output_path)
+    plt.close(fig)
+    return output_path

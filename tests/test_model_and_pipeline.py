@@ -266,3 +266,93 @@ def test_wide_tab_indent_splits_numbered_list_cleanly():
 
     chunks, _ = segment_document_image(canvas)
     assert len(chunks) == 2, f"Expected numbered list + formula to split at tab gap, got {len(chunks)} chunks"
+
+
+def test_self_feedback_closed_loop_and_zero_leakage(tmp_path: Path):
+    import random
+    import subprocess
+    import sys
+    from ocr_strata.corpus import _split_matches_hash
+    from ocr_strata.self_feedback import (
+        SelfFeedbackConfig,
+        _build_confusion_targeted_text,
+        run_self_feedback_training,
+    )
+    from ocr_strata.visualize import plot_self_feedback_curves
+
+    # 1. Verify CLI `self-feedback --help` works cleanly
+    proc = subprocess.run(
+        [sys.executable, "-m", "ocr_strata.cli", "self-feedback", "--help"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert "--probes-per-round" in proc.stdout
+
+    # 2. Mini dataset + 1-epoch base checkpoint
+    data_dir = tmp_path / "data"
+    ckpt_dir = tmp_path / "checkpoints"
+    rep_dir = tmp_path / "reports"
+    scfg = StrataConfig(
+        fonts=("Roboto", "DejaVuSans"),
+        sizes=(18,),
+        math_subcategories=("integral", "fraction"),
+        samples_per_text_stratum=3,
+        samples_per_greek_stratum=3,
+        samples_per_math_stratum=3,
+        seed=11,
+    )
+    build_stratified_dataset(data_dir, scfg, fonts_dir=PROJECT_ROOT / "fonts", show_progress=False)
+    mcfg = ModelConfig(d_model=64, nhead=4, num_encoder_layers=1, num_decoder_layers=1, dim_feedforward=128, max_seq_len=48)
+    tcfg = TrainConfig(
+        epochs=1,
+        batch_size=16,
+        learning_rate=1e-3,
+        warmup_epochs=1,
+        use_amp=False,
+        checkpoint_dir=ckpt_dir,
+        reports_dir=rep_dir,
+        data_dir=data_dir,
+        seed=11,
+    )
+    train_stratified_ocr(data_dir, mcfg, tcfg, show_progress=False)
+
+    # 3. Verify confusion-targeted text probes strictly obey train-split zero-leakage hashing
+    tok = OCRTokenizer.load(ckpt_dir / "tokenizer.json")
+    rng = random.Random(99)
+    for _ in range(30):
+        cand = _build_confusion_targeted_text(rng, ["m", "r", "l", "n", "ø"], tok)
+        assert _split_matches_hash(f"text_full:{cand.target_text}", "train")
+
+    # 4. Run 2 rounds of closed-loop Generate -> Render -> OCR -> Verify -> Fine-tune
+    sf_cfg = SelfFeedbackConfig(
+        rounds=2,
+        probes_per_round=24,
+        epochs_per_round=1,
+        min_replay_samples=20,
+        max_replay_samples=40,
+        batch_size=16,
+        decode_batch_size=32,
+        use_amp=False,
+        fonts=("Roboto", "DejaVuSans"),
+        sizes=(18,),
+        math_subcategories=("integral", "fraction"),
+        seed=11,
+    )
+    summary = run_self_feedback_training(
+        checkpoint_path=ckpt_dir / "best_model.pt",
+        data_dir=data_dir,
+        fonts_dir=PROJECT_ROOT / "fonts",
+        reports_dir=rep_dir,
+        checkpoint_out_dir=ckpt_dir,
+        cfg=sf_cfg,
+        show_progress=False,
+    )
+    assert len(summary["rounds"]) == 2
+    assert (rep_dir / "self_feedback_history.json").is_file()
+    assert summary["rounds"][0]["probes_evaluated"] > 0
+    assert 0.0 <= summary["rounds"][0]["self_correction_rate"] <= 1.0
+
+    # 5. Verify visualization renders cleanly
+    out_png = plot_self_feedback_curves(rep_dir / "self_feedback_history.json", rep_dir / "self_feedback_curves.png")
+    assert out_png.is_file() and out_png.stat().st_size > 1000

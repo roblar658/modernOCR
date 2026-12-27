@@ -18,12 +18,14 @@ import sys
 from pathlib import Path
 
 from .config import DEFAULT_FONT_SIZES, ModelConfig, PROJECT_ROOT, StrataConfig, TrainConfig
+from .self_feedback import SelfFeedbackConfig, run_self_feedback_training
 from .strata import audit_stratification, build_stratified_dataset, load_manifest
 from .trainer import evaluate_checkpoint_on_split, infer_image_file, train_stratified_ocr
 from .visualize import (
     generate_font_style_matrix,
     generate_greek_and_math_showcase,
     plot_prediction_gallery,
+    plot_self_feedback_curves,
     plot_strata_performance_dashboard,
     plot_training_curves,
 )
@@ -114,6 +116,24 @@ def main(argv: list[str] | None = None) -> int:
     p_gui = sub.add_parser("gui", help="Launch interactive Windows Tkinter OCR test GUI (Ctrl+V clipboard support)")
     p_gui.add_argument("--checkpoint", type=Path, default=PROJECT_ROOT / "checkpoints" / "best_model.pt")
     p_gui.add_argument("--data-dir", type=Path, default=PROJECT_ROOT / "data")
+
+    # self-feedback
+    p_sf = sub.add_parser(
+        "self-feedback",
+        help="Closed-loop self-feedback training: generate -> render -> OCR -> verify -> learn from mistakes",
+    )
+    p_sf.add_argument("--checkpoint", type=Path, default=PROJECT_ROOT / "checkpoints" / "best_model.pt")
+    p_sf.add_argument("--data-dir", type=Path, default=PROJECT_ROOT / "data")
+    p_sf.add_argument("--fonts-dir", type=Path, default=PROJECT_ROOT / "fonts")
+    p_sf.add_argument("--checkpoint-dir", type=Path, default=PROJECT_ROOT / "checkpoints")
+    p_sf.add_argument("--reports-dir", type=Path, default=PROJECT_ROOT / "reports")
+    p_sf.add_argument("--rounds", type=int, default=5)
+    p_sf.add_argument("--probes-per-round", type=int, default=2400)
+    p_sf.add_argument("--epochs-per-round", type=int, default=2)
+    p_sf.add_argument("--batch-size", type=int, default=64)
+    p_sf.add_argument("--lr", type=float, default=2e-4)
+    p_sf.add_argument("--seed", type=int, default=100)
+    p_sf.add_argument("--no-amp", action="store_true")
 
     # run-all
     p_all = sub.add_parser("run-all", help="Run full pipeline: fonts -> stratified dataset -> train -> test eval -> plots")
@@ -207,6 +227,36 @@ def main(argv: list[str] | None = None) -> int:
         from .gui import launch_gui
 
         launch_gui(checkpoint_path=args.checkpoint, data_dir=args.data_dir)
+        return 0
+
+    if args.command == "self-feedback":
+        sf_cfg = SelfFeedbackConfig(
+            rounds=args.rounds,
+            probes_per_round=args.probes_per_round,
+            epochs_per_round=args.epochs_per_round,
+            batch_size=args.batch_size,
+            learning_rate=args.lr,
+            use_amp=not args.no_amp,
+            seed=args.seed,
+        )
+        summary = run_self_feedback_training(
+            checkpoint_path=args.checkpoint,
+            data_dir=args.data_dir,
+            fonts_dir=args.fonts_dir,
+            reports_dir=args.reports_dir,
+            checkpoint_out_dir=args.checkpoint_dir,
+            cfg=sf_cfg,
+        )
+        plot_self_feedback_curves(
+            args.reports_dir / "self_feedback_history.json",
+            args.reports_dir / "self_feedback_curves.png",
+        )
+        print(json.dumps({
+            "baseline_val": summary["baseline_val"],
+            "best_round": summary["best_round"],
+            "best_val_ter": summary["best_val_ter"],
+            "best_val_exact_match": summary["best_val_exact_match"],
+        }, ensure_ascii=False, indent=2))
         return 0
 
     if args.command == "run-all":

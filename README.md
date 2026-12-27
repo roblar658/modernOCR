@@ -8,45 +8,47 @@ Python 3-prosjekt for **stratifisert opptrening og evaluering av en egenutviklet
 
 ---
 
-## Foreløpige resultater (Iterasjon 2 — `4×96` / `stride_w = 4`)
+## Foreløpige resultater (Iterasjon 3 — `4×96` + Lukket Self-Feedback-trening)
 
 ### 1. Hold-out testsett (3 120 usette testbilder over alle 1 040 strata)
 
 Testsettet er strengt isolert med **0 % innholdslekkasje** på tekst og matematikk (SHA-256 hash-partisjonert 70 / 15 / 15 splitt, verifisert i `audit_stratification`), og inkluderer alle 10 skrifttyper, 5 skriftstørrelser (`14–38 px`), alle 8 stilkombinasjoner (`fet`, `kursiv`, `understrek`), alle 55 greske symboler og 6 matematiske underkategorier.
 
-| Metrikk (Hold-out Test) | Iterasjon 1 (`6×48`, `stride_w=8`, 5,60M) | Iterasjon 2 (`4×96`, `stride_w=4`, 4,86M) | 95 % Bootstrap KI (Iterasjon 2) |
-| :--- | :---: | :---: | :---: |
-| **Exact Match (alle strata)** | 68,27 % | **74,10 %** | `[72,47 %, 75,64 %]` |
-| **CER (Character Error Rate)** | 3,64 % | **3,21 %** | `[2,89 %, 3,54 %]` |
-| **TER (Token Error Rate)** | 4,33 % | **3,58 %** | `[3,29 %, 3,87 %]` |
-| **Normalisert Edit Similarity** | 95,21 % | **96,16 %** | — |
-| **Hjelpehoder (Domene / Fet / Kursiv / Understrek)** | 99,2 / 95,8 / 94,2 / 99,9 % | **99,2 / 97,1 / 96,2 / 99,9 %** | — |
+| Metrikk (Hold-out Test) | Iterasjon 1 (`6×48`, `stride_w=8`) | Iterasjon 2 (`4×96`, `stride_w=4`) | Iterasjon 3 (`4×96` + 6 runder Self-Feedback) | 95 % Bootstrap KI (Iterasjon 3) |
+| :--- | :---: | :---: | :---: | :---: |
+| **Exact Match (alle strata)** | 68,27 % | 74,10 % | **76,19 %** | `[74,71 %, 77,63 %]` |
+| **CER (Character Error Rate)** | 3,64 % | 3,21 % | **2,60 %** | `[2,31 %, 2,86 %]` |
+| **TER (Token Error Rate)** | 4,33 % | 3,58 % | **2,91 %** | `[2,63 %, 3,17 %]` |
+| **Normalisert Edit Similarity** | 95,21 % | 96,16 % | **96,73 %** | — |
+| **Hjelpehoder (Domene / Fet / Kursiv / Understrek)** | 99,2 / 95,8 / 94,2 / 99,9 % | 99,2 / 97,1 / 96,2 / 99,9 % | **99,3 / 97,0 / 96,2 / 99,9 %** | — |
 
-#### Resultater per domene og underkategori (3 120 testbilder)
+#### Resultater per domene og underkategori (3 120 testbilder — Iterasjon 3)
 
 | Kategori | Antall | CER | TER | Exact Match | Edit Similarity |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| **Tekst** (10 fonter × 5 str × 8 stiler) | 1 200 | 2,90 % | 3,05 % | 77,25 % | 96,99 % |
-| **Gresk** (alle 55 symboler × 10 fonter × 5 str × 8 stiler) | 1 200 | 6,10 % | 6,10 % | 67,42 % | 94,86 % |
-| **Matematikk (samlet)** | 720 | 2,29 % | 2,66 % | 80,00 % | 96,93 % |
-| └ Dobbel integral (`\iint`, `\iiint`, itererte) | 120 | 0,27 % | 0,33 % | **95,00 %** | 99,78 % |
-| └ Integral (`\int`, `\oint`, polynomer) | 120 | 0,57 % | 0,36 % | **92,50 %** | 99,58 % |
-| └ Brøk (`\frac`, deriverte, partiellderiverte) | 120 | 1,07 % | 1,49 % | **87,50 %** | 98,26 % |
-| └ Vektor (`\vec`, `\overrightarrow`, `\hat`, `\nabla`) | 120 | 4,79 % | 4,97 % | 76,67 % | 92,85 % |
-| └ Operatorer og relasjoner (`\sum`, `\prod`, `\lim`, `\sqrt`, mengdelære) | 120 | 4,36 % | 3,56 % | 68,33 % | 95,20 % |
-| └ Matrise (`2×2`, `3×3`, `2×3`, determinanter) | 120 | 2,92 % | 5,29 % | 60,00 % | 95,89 % |
+| **Tekst** (10 fonter × 5 str × 8 stiler) | 1 200 | **1,97 %** | **2,07 %** | **81,33 %** | 97,87 % |
+| **Gresk** (alle 55 symboler × 10 fonter × 5 str × 8 stiler) | 1 200 | **5,85 %** | **5,85 %** | 66,50 % | 95,18 % |
+| **Matematikk (samlet)** | 720 | **1,82 %** | **2,12 %** | **83,75 %** | 97,40 % |
+| └ Dobbel integral (`\iint`, `\iiint`, itererte) | 120 | **0,03 %** | **0,04 %** | **99,17 %** | 99,97 % |
+| └ Integral (`\int`, `\oint`, polynomer) | 120 | **0,39 %** | **0,32 %** | **93,33 %** | 99,62 % |
+| └ Brøk (`\frac`, deriverte, partiellderiverte) | 120 | **0,82 %** | **1,35 %** | 85,83 % | 98,34 % |
+| └ Operatorer og relasjoner (`\sum`, `\prod`, `\lim`, `\sqrt`, mengdelære) | 120 | **3,79 %** | **2,28 %** | **77,50 %** | 96,70 % |
+| └ Vektor (`\vec`, `\overrightarrow`, `\hat`, `\nabla`) | 120 | 4,89 % | 6,10 % | 76,67 % | 92,43 % |
+| └ Matrise (`2×2`, `3×3`, `2×3`, determinanter) | 120 | **1,85 %** | **3,59 %** | **70,00 %** | 97,36 % |
 
 #### Resultater per skriftstørrelse (på tvers av alle domener og 8 stiler)
 
 | Skriftstørrelse | Antall | CER | TER | Exact Match |
 | :---: | :---: | :---: | :---: | :---: |
-| `14 px` | 624 | 5,51 % | 6,67 % | 54,65 % |
-| `18 px` | 624 | 3,45 % | 3,88 % | 69,07 % |
-| `24 px` | 624 | 2,23 % | 2,55 % | 80,45 % |
-| **`30 px`** *(toppunkt)* | 624 | **1,82 %** | **1,90 %** | **86,86 %** |
-| `38 px` | 624 | 3,00 % | 2,85 % | 79,49 % |
+| `14 px` | 624 | **4,37 %** | **5,20 %** | **58,49 %** |
+| `18 px` | 624 | **2,71 %** | **3,14 %** | **72,28 %** |
+| `24 px` | 624 | **1,83 %** | **2,09 %** | **81,89 %** |
+| **`30 px`** *(toppunkt)* | 624 | **1,47 %** | **1,51 %** | **88,30 %** |
+| `38 px` | 624 | **2,57 %** | **2,55 %** | **79,97 %** |
 
 ![Trenings- og valideringskurver](reports/training_curves.png)
+
+![Lukket self-feedback-trening (6 runder, 15 600 prober)](reports/self_feedback_curves.png)
 
 ![Stratifisert testytelse over 1 040 strata](reports/test_strata_performance.png)
 
@@ -54,14 +56,14 @@ Testsettet er strengt isolert med **0 % innholdslekkasje** på tekst og matemati
 
 Testet direkte med `infer_document_image(..., beam_size=4)` uten etterprosessering eller ekstern språkmodell:
 
-- **Norsk prosatekst (9 linjer, 640 tegn, dobbeltkonsonanter `ll`/`nn`/`mm` og tankestrek `–`):** **0,13 % CER** (639 av 640 tegn riktige; 8/9 linjer helt eksakte, 1 gjenværende feil: `oppmerksomhet → opperksomhet`).
+- **Norsk prosatekst (9 linjer, 640 tegn, dobbeltkonsonanter `ll`/`nn`/`mm` og tankestrek `–`):** **0,13 % CER** (639 av 640 tegn riktige; 8/9 linjer helt eksakte, 1 gjenværende feil: `oppmerksomhet → oppnerksomhet`).
 - **Matriseoppgave med nummererte lister og inline KaTeX** (`1.`, `2.`, `3.`, `2×2`-matriser `A`, `B`, `M`, `A \cdot B`, `\det(A)`, `A^{-1}`, `λ`): **10 av 10 linjer eksakt**.
 - **Integraloppgave med norsk tekst og sentrert KaTeX-formel (`\int (3x^{2} - 4x + 5) dx`):**
-  - *Skarpt skjermbilde:* Formelen **100 % eksakt**; enkelte mindre bokstavavvik i prosatekst kan forekomme ved grensetilfeller (`ifra → fra`, `løse → løsse`).
-  - *Uskarpt/nedskalert skjermbilde med mørk vinduskant:* Vinduskanten strippes automatisk og integralformelen leses **100 % eksakt**, men uskarpe små linjer får fremdeles enkelte bokstav- og tegnsettingsfeil (`integraloppgave → integrakoppgave`, `eller → eiler`, `, → .`).
+  - *Skarpt skjermbilde:* 5 av 6 linjer samt formelen **100 % eksakt** (kun ett manglende mellomrom i `Si ifra → Sifra`).
+  - *Uskarpt/nedskalert skjermbilde med mørk vinduskant:* Vinduskanten strippes automatisk og **linje 2–6 inkl. integralformelen er 100 % eksakte**, men liten/uskarp topplinje har fortsatt enkelte bokstavfeil (`Her → Hør`, `lettere → kettere`, `eller → eiler`).
 - **Punkt-, bokstav- og nummererte lister (`•`, `-`, `a)`, `1.`):** **4 av 4 linjer eksakt** på syntetisk test.
 
-Fullstendige tall og rådata per stratum ligger i [reports/test_evaluation_summary.json](reports/test_evaluation_summary.json), [reports/test_per_stratum_metrics.csv](reports/test_per_stratum_metrics.csv) og [reports/training_history.json](reports/training_history.json).
+Fullstendige tall og rådata per stratum ligger i [reports/test_evaluation_summary.json](reports/test_evaluation_summary.json), [reports/test_per_stratum_metrics.csv](reports/test_per_stratum_metrics.csv), [reports/self_feedback_history.json](reports/self_feedback_history.json) og [reports/training_history.json](reports/training_history.json).
 
 ---
 
@@ -69,9 +71,9 @@ Fullstendige tall og rådata per stratum ligger i [reports/test_evaluation_summa
 
 Siden dette er **nettopp påbegynt arbeid**, har løsningen flere tydelige begrensninger:
 
-- **Liten skrift og komprimerte/uskarpe skjermbilder:** `14 px`-stratumet har fortsatt 5,5 % CER (54,6 % Exact Match), og sterkt nedskalerte skjermbilder får bokstavforvekslinger.
-- **Komplekse 2D-matriser og greske symboler:** Store `3×3`-matriser (60,0 % EM samlet for matriser) og visuelt nære greske symboler/homoglyfer (67,4 % EM) trenger bedre 2D-oppløsning og mer variert trening.
-- **Ingen språkmodell eller etterkorreksjon:** Dekoderen leser rent tegn-for-tegn uten ordbok/LM, så sjeldne eller lange ord kan miste/doble enkeltbokstaver (f.eks. `oppmerksomhet → opperksomhet`).
+- **Liten skrift og komprimerte/uskarpe skjermbilder:** `14 px`-stratumet har fortsatt 4,4 % CER (58,5 % Exact Match), og sterkt nedskalerte skjermbilder får bokstavforvekslinger.
+- **Komplekse 2D-matriser og greske symboler:** Store `3×3`-matriser (70,0 % EM samlet for matriser) og visuelt nære greske symboler/homoglyfer (66,5 % EM) trenger bedre 2D-oppløsning og mer variert trening.
+- **Ingen språkmodell eller etterkorreksjon:** Dekoderen leser rent tegn-for-tegn uten ordbok/LM, så sjeldne eller lange ord kan miste/bytte enkeltbokstaver (f.eks. `oppmerksomhet → oppnerksomhet`).
 - **Enkel layoutsegmentering:** `layout.py` håndterer én-kolonnes skjermbilder, avsnitt, lister og sentrerte matteformler, men ikke flerkolonnes dokumenter, komplekse tabeller, skjeve fotoskanninger eller håndskrift.
 - **Kun syntetiske treningsdata (foreløpig):** Modellen er kun trent på syntetiske utklipp fra 10 frie skrifttyper + KaTeX, og vil kreve både bredere fontsett, ekte skannede data og større arkitektur for produksjonskvalitet.
 
@@ -140,8 +142,9 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m ocr_strata.cli generate --samples-per-stratum 20 --seed 42
 .\.venv\Scripts\python.exe -m ocr_strata.cli inspect-strata
 
-# 4. Tren 4x96-modellen og evaluer på hold-out testsett
+# 4. Tren 4x96-modellen, kjør lukket self-feedback-trening og evaluer på hold-out testsett
 .\.venv\Scripts\python.exe -m ocr_strata.cli train --epochs 35 --batch-size 64 --lr 1e-3
+.\.venv\Scripts\python.exe -m ocr_strata.cli self-feedback --rounds 6 --probes-per-round 2600 --epochs-per-round 2 --lr 2e-4
 .\.venv\Scripts\python.exe -m ocr_strata.cli evaluate --split test --batch-size 64 --bootstrap 300
 
 # Eller kjør hele pipelinen i ett steg:
@@ -181,10 +184,11 @@ modernOCR/
 │   ├── model.py               # 2D ResNet-CNN (4x96, stride_w=4) + 2D PE + Transformer Encoder-Decoder
 │   ├── metrics.py             # CER, TER, Exact Match, 95 % bootstrap CI, forvirringsmatrise, per-stratum CSV
 │   ├── trainer.py             # Treningssløyfe (CUDA bfloat16 AMP, cosine LR, beam search, dokument-OCR)
-│   ├── visualize.py           # Font/stil-matrise, gresk/matte-galleri, treningskurver, strata-heatmaps
+│   ├── self_feedback.py       # Lukket self-feedback-trening (generer -> rendr -> OCR -> verifiser -> lær)
+│   ├── visualize.py           # Font/stil-matrise, gresk/matte-galleri, trenings- & self-feedback-kurver
 │   ├── gui.py                 # Windows Tkinter OCR Test-GUI med Ctrl+V utklippstavle og layout-visning
-│   └── cli.py                 # CLI (download-fonts, generate, inspect-strata, train, evaluate, infer, gui, run-all)
-├── tests/                     # 22 pytest-tester for fonter, rendring, layout, strata-metodikk og modell-pipeline
+│   └── cli.py                 # CLI (download-fonts, generate, inspect-strata, train, self-feedback, evaluate, infer, gui)
+├── tests/                     # 23 pytest-tester for fonter, rendring, layout, strata, self-feedback og modell-pipeline
 ├── run_gui.py                 # Hurtigstarter for Tkinter-GUI
 ├── start_ocr_gui.bat          # Windows dobbeltklikk-starter for GUI
 ├── pyproject.toml
