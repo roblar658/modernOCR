@@ -47,6 +47,7 @@ from .config import (
 from .corpus import (
     GeneratedContent,
     _DOUBLE_MEDIALS,
+    _GREEK_ALL_SUBS,
     _GREEK_HOMOGLYPH_MAP,
     _NO_SUFFIXES,
     _ONSETS,
@@ -67,7 +68,7 @@ from .metrics import (
     levenshtein_substitutions,
     save_evaluation_report,
 )
-from .model import StratifiedOCRModel
+from .model import ModelEMA, StratifiedOCRModel
 from .renderer import SampleRenderer
 from .strata import DOMAIN_TO_ID, FONT_TO_ID, SampleRecord, load_manifest
 from .symbols import ALL_GREEK_SYMBOLS
@@ -91,7 +92,7 @@ class SelfFeedbackConfig:
     rounds: int = 5
     probes_per_round: int = 2400
     epochs_per_round: int = 2
-    focused_probe_fraction: float = 0.45
+    focused_probe_fraction: float = 0.58
     hard_oversample: int = 2
     fresh_rerenders_per_failure: int = 1
     replay_ratio: float = 1.6
@@ -273,16 +274,21 @@ def _build_confusion_targeted_greek(
     # Pair uppercase Latin-homoglyph Greek letters (e.g. Α, Β, Ο, Τ) with lowercase partner so they stay unambiguous
     g1_disp = f"{g1}{_GREEK_HOMOGLYPH_MAP[g1]}" if g1 in _GREEK_HOMOGLYPH_MAP else g1
     g2_disp = f"{g2}{_GREEK_HOMOGLYPH_MAP[g2]}" if g2 in _GREEK_HOMOGLYPH_MAP else g2
-    sub = rng.choice(("0", "1", "2", "3", "4", "i", "j", "k", "n"))
-    mode = rng.randrange(3)
-    if mode == 0:
-        txt = f"{g1_disp}, {g2_disp}"
-        return GeneratedContent(target_text=txt, math_node=None, content_group=f"greek:{txt}")
-    if mode == 1:
-        node = Script(Sym(g1_disp), sub=Sym(sub))
-        return GeneratedContent(target_text=node.to_latex(), math_node=node, content_group=f"greek:{node.to_latex()}")
-    node = Seq((Sym(g1_disp), Sym("+"), Script(Sym(g2_disp), sub=Sym(sub))))
-    return GeneratedContent(target_text=node.to_latex(), math_node=node, content_group=f"greek:{node.to_latex()}")
+    for _ in range(25):
+        sub = rng.choice(_GREEK_ALL_SUBS)
+        mode = rng.randrange(3)
+        if mode == 0:
+            txt = f"{g1_disp}, {g2_disp}"
+            cand = GeneratedContent(target_text=txt, math_node=None, content_group=f"greek:{txt}")
+        elif mode == 1:
+            node = Script(Sym(g1_disp), sub=Sym(sub))
+            cand = GeneratedContent(target_text=node.to_latex(), math_node=node, content_group=f"greek:{node.to_latex()}")
+        else:
+            node = Seq((Sym(g1_disp), Sym("+"), Script(Sym(g2_disp), sub=Sym(sub))))
+            cand = GeneratedContent(target_text=node.to_latex(), math_node=node, content_group=f"greek:{node.to_latex()}")
+        if _split_matches_hash(f"greek_expr:{cand.target_text}", "train"):
+            return cand
+    return generate_greek_content("train", rng, rng.randrange(100_000))
 
 
 def _render_probe_image(
@@ -377,7 +383,7 @@ def _generate_and_render_probes(
         chosen_specs.append((spec, False))
 
     if n_focused > 0:
-        weights = [max(0.15, stratum_error_weights.get(s[5], 0.35)) for s in strata_specs]
+        weights = [max(0.04, stratum_error_weights.get(s[5], 0.20)) for s in strata_specs]
         focused_picks = rng.choices(strata_specs, weights=weights, k=n_focused)
         for spec in focused_picks:
             if spec[0] == "math":
@@ -579,11 +585,14 @@ def run_self_feedback_training(
     best_val_em = float(base_val_overall["exact_match"])
     best_round = 0
 
-    # Initialize stratum error weights from baseline validation so Round 1+ immediately knows weak spots
+    # Initialize stratum error weights from baseline validation using BOTH (1 - EM) and TER
+    # so high-failure slices (e.g. matrix, operators_relations, 14px text) get strong focused coverage
+    # even once easy domains (e.g. Greek at 96%+ EM) approach 0% TER.
     stratum_error_weights: Dict[str, float] = {
-        sid: 0.25 + 2.5 * float(m["ter"])
+        sid: 0.04 + 1.5 * (1.0 - float(m["exact_match"])) + 4.0 * float(m["ter"])
         for sid, m in base_val_report["per_stratum"].items()  # type: ignore[union-attr]
     }
+    ema: Optional[ModelEMA] = ModelEMA(model, decay=0.985)
     confused_text_chars: List[str] = []
     confused_greek_syms: List[str] = []
     greek_set = set(ALL_GREEK_SYMBOLS)
@@ -651,10 +660,10 @@ def run_self_feedback_training(
         confusion_counter: Counter[Tuple[str, str]] = Counter()
         text_err_char_counter: Counter[str] = Counter()
         greek_err_counter: Counter[str] = Counter()
-        round_stratum_errs: Dict[str, List[float]] = defaultdict(list)
+        round_stratum_errs: Dict[str, List[Tuple[float, float]]] = defaultdict(list)
 
         for p, pred, m in verified:
-            round_stratum_errs[p.record.stratum_id].append(m["ter"])
+            round_stratum_errs[p.record.stratum_id].append((m["ter"], m["exact_match"]))
             if pred != p.record.target_text:
                 subs, dropped = _extract_edit_confusions(p.record.target_text, pred)
                 for r_tok, h_tok in subs:
@@ -675,10 +684,11 @@ def run_self_feedback_training(
                         greek_err_counter[d_tok] += 2
 
         # Smoothly update stratum error weights & top confused characters for next round
-        for sid, ters in round_stratum_errs.items():
-            mean_t = sum(ters) / len(ters)
-            old_w = stratum_error_weights.get(sid, 0.5)
-            stratum_error_weights[sid] = 0.45 * old_w + 0.55 * (0.15 + 3.0 * mean_t)
+        for sid, pairs in round_stratum_errs.items():
+            mean_t = sum(t for t, _ in pairs) / len(pairs)
+            mean_fail = 1.0 - (sum(em for _, em in pairs) / len(pairs))
+            old_w = stratum_error_weights.get(sid, 0.25)
+            stratum_error_weights[sid] = 0.45 * old_w + 0.55 * (0.04 + 1.5 * mean_fail + 4.0 * mean_t)
 
         confused_text_chars = [ch for ch, _ in text_err_char_counter.most_common(18)]
         confused_greek_syms = [sym for sym, _ in greek_err_counter.most_common(18)]
@@ -786,6 +796,8 @@ def run_self_feedback_training(
                     loss.backward()
                     torch.nn.utils.clip_grad_norm_(model.parameters(), cfg.grad_clip)
                     optimizer.step()
+                if ema is not None:
+                    ema.update(model)
                 scheduler.step()
 
                 bsz = images.size(0)
@@ -820,44 +832,51 @@ def run_self_feedback_training(
                 "fixed": new_pred == p.record.target_text,
             })
 
-        # STEP 7: Strict held-out validation check (`manifest_val.csv`, 3,120 unseen samples)
-        val_loss = compute_eval_loss(
-            model, val_loader, device, tokenizer.pad_id, cfg.label_smoothing, cfg.aux_loss_weight, cfg.use_amp
-        )
-        val_preds = predict_dataset(
-            model, val_loader, tokenizer, device, use_amp=cfg.use_amp, max_decode_len=max_val_decode_len
-        )
-        val_report = evaluate_stratified_predictions(val_preds, split_name="val", n_bootstrap=60)
-        val_overall = val_report["overall"]
-        val_ter = float(val_overall["ter"])
-        val_cer = float(val_overall["cer"])
-        val_em = float(val_overall["exact_match"])
-        dom_em = {d: float(m["exact_match"]) for d, m in val_report["by_domain"].items()}  # type: ignore[union-attr]
-        dom_ter = {d: float(m["ter"]) for d, m in val_report["by_domain"].items()}  # type: ignore[union-attr]
-
-        # Update stratum error weights with fresh validation feedback too
-        for sid, m in val_report["per_stratum"].items():  # type: ignore[union-attr]
-            stratum_error_weights[sid] = 0.5 * stratum_error_weights.get(sid, 0.5) + 0.5 * (0.15 + 2.8 * float(m["ter"]))
-
-        # Strictly gate best_model.pt on validation improvement (TER primary, Exact Match tie-break within 2e-4)
-        prev_best_ter = best_val_ter
-        improved = (val_ter < prev_best_ter - 1e-5) or (
-            abs(val_ter - prev_best_ter) <= 2e-4 and val_em > best_val_em + 1e-3
-        )
-        if improved:
-            best_val_ter = min(prev_best_ter, val_ter)
-            best_val_em = val_em
-            best_round = round_idx
-            save_checkpoint(
-                path=checkpoint_out_dir / "best_model.pt",
-                model=model,
-                model_cfg=model_cfg,
-                tokenizer=tokenizer,
-                norm_stats=norm_stats,
-                epoch=base_epoch + global_epoch_idx,
-                val_metrics=val_overall,
+        # STEP 7: Strict held-out validation check (`manifest_val.csv`, 3,240 unseen samples)
+        # Swap in EMA shadow weights for validation & best-checkpoint saving, then restore raw weights for next round
+        ema_backup = ema.copy_to(model) if (ema is not None and ema.num_updates > 0) else None
+        try:
+            val_loss = compute_eval_loss(
+                model, val_loader, device, tokenizer.pad_id, cfg.label_smoothing, cfg.aux_loss_weight, cfg.use_amp
             )
-            save_evaluation_report(val_report, reports_dir, prefix="val_best")
+            val_preds = predict_dataset(
+                model, val_loader, tokenizer, device, use_amp=cfg.use_amp, max_decode_len=max_val_decode_len
+            )
+            val_report = evaluate_stratified_predictions(val_preds, split_name="val", n_bootstrap=60)
+            val_overall = val_report["overall"]
+            val_ter = float(val_overall["ter"])
+            val_cer = float(val_overall["cer"])
+            val_em = float(val_overall["exact_match"])
+            dom_em = {d: float(m["exact_match"]) for d, m in val_report["by_domain"].items()}  # type: ignore[union-attr]
+            dom_ter = {d: float(m["ter"]) for d, m in val_report["by_domain"].items()}  # type: ignore[union-attr]
+
+            # Update stratum error weights with fresh validation feedback (EM + TER)
+            for sid, m in val_report["per_stratum"].items():  # type: ignore[union-attr]
+                target_w = 0.04 + 1.5 * (1.0 - float(m["exact_match"])) + 4.0 * float(m["ter"])
+                stratum_error_weights[sid] = 0.5 * stratum_error_weights.get(sid, 0.25) + 0.5 * target_w
+
+            # Strictly gate best_model.pt on validation improvement (TER primary, Exact Match tie-break within 2e-4)
+            prev_best_ter = best_val_ter
+            improved = (val_ter < prev_best_ter - 1e-5) or (
+                abs(val_ter - prev_best_ter) <= 2e-4 and val_em > best_val_em + 1e-3
+            )
+            if improved:
+                best_val_ter = min(prev_best_ter, val_ter)
+                best_val_em = val_em
+                best_round = round_idx
+                save_checkpoint(
+                    path=checkpoint_out_dir / "best_model.pt",
+                    model=model,
+                    model_cfg=model_cfg,
+                    tokenizer=tokenizer,
+                    norm_stats=norm_stats,
+                    epoch=base_epoch + global_epoch_idx,
+                    val_metrics=val_overall,
+                )
+                save_evaluation_report(val_report, reports_dir, prefix="val_best")
+        finally:
+            if ema_backup is not None:
+                model.load_state_dict(ema_backup, strict=True)
 
         elapsed = time.perf_counter() - t_round
         top_conf = [

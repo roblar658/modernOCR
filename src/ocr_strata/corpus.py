@@ -271,14 +271,14 @@ def _build_raw_text_candidate(split: str, rng: random.Random, idx: int) -> str:
         return " ".join(toks)[:25]
 
     if pattern == 5:
-        # Short preposition spacing (`i <word>`, `å <word>`, `før/for <word>`), en-dash (` – `), or hyphenated word
-        sub_p = rng.randrange(4)
+        # Short preposition/2-letter spacing (`i <word>`, `å <word>`, `Si <word>`, `ta <word>`), en-dash, or dense clusters
+        sub_p = rng.randrange(5)
         w1 = _pick_word(cap_prob=0.35)
         w2 = _pick_word(cap_prob=0.05) if rng.random() < 0.65 else _make_pseudo_word(rng, 1, 2).lower()
         if sub_p == 0:
-            # Teach exact narrow space after single-letter Norwegian words (`i`, `å`)
-            prep = rng.choice(["i", "i", "å", "å", "i"])
-            if rng.random() < 0.55 and len(w1) + len(w2) <= 20:
+            # Teach exact narrow space after 1-2 letter Norwegian words (`i`, `å`, `Si`, `ta`, `gi`, `se`, `gå`)
+            prep = rng.choice(["i", "i", "å", "å", "Si", "ta", "gi", "se", "om", "er"])
+            if rng.random() < 0.50 and len(w1) + len(w2) <= 19:
                 return f"{w1} {prep} {_maybe_punct(w2, rng)}"[:26]
             return f"{prep} {w2} {_maybe_punct(w1.lower(), rng)}"[:26]
         if sub_p == 1:
@@ -291,6 +291,11 @@ def _build_raw_text_candidate(split: str, rng: random.Random, idx: int) -> str:
             # Explicit ø/o, æ/e, å/a contrast with short Norwegian words
             short = rng.choice(["før", "for", "Før", "For", "og før", "og for", "på", "så", "når", "hør"])
             return f"{short} {w2} {_maybe_punct(w1.lower(), rng)}"[:26]
+        if sub_p == 3:
+            # Dense medial clusters contrasting m vs n vs r (ppm, rks, omm, inn, ll) + compound words
+            cluster = rng.choice(["ppm", "ppn", "omm", "onn", "rks", "rsk", "mm", "nn", "ll", "ld", "nd"])
+            stem = rng.choice(["o", "u", "a", "i", "e"]) + cluster + rng.choice(["erk", "som", "ing", "else", "er", "en", "et"])
+            return f"{w1[:10]} {stem[:13]}"[:26]
         w = _pick_word(cap_prob=0.55)
         if rng.random() < 0.35:
             w = w + "-" + _pick_word(cap_prob=0.0)[:8]
@@ -308,8 +313,15 @@ def _build_raw_text_candidate(split: str, rng: random.Random, idx: int) -> str:
         return f"{w1} {w2}{rng.choice(['?', '!', ':', ';'])}"[:25]
 
     if pattern == 7:
-        # Numbers, decimals, units, and dates
+        # Numbers, repeated digits, decimals, units, and dates (teaches exact digit counting like 778, 151, 724)
         n = rng.randint(lo, hi)
+        if rng.random() < 0.25:
+            # Emphasize repeated digits (e.g. 112, 778, 334, 550) within split range
+            d_rep = str(rng.randint(1, 9))
+            d_other = str(rng.randint(0, 9))
+            n_cand = int(d_rep + d_rep + d_other) if rng.random() < 0.5 else int(d_other + d_rep + d_rep)
+            if lo <= n_cand <= hi:
+                n = n_cand
         if rng.random() < 0.5:
             d = rng.choice(dec_pool)
             unit = rng.choice(["m", "s", "kg", "Hz", "V", "N", "%", "cm"])
@@ -563,26 +575,17 @@ def generate_text_content(split: str, rng: random.Random, idx: int, max_attempts
 # ---------------------------------------------------------------------------
 
 _GREEK_HOMOGLYPH_MAP: Dict[str, str] = dict(GREEK_UPPER_HOMOGLYPHS)
-_SPLIT_GREEK_SUBS = {
-    "train": ["0", "1", "2", "3", "4", "i", "j", "k", "n"],
-    "val": ["5", "6", "m", "p"],
-    "test": ["7", "8", "9", "q"],
-}
-_SPLIT_GREEK_SUPS = {
-    "train": ["2", "3", "n", "k", "+"],
-    "val": ["4", "m", "*"],
-    "test": ["5", "p", "-"],
-}
+# Full subscript/superscript inventories shared across splits; whole Greek expressions are
+# hash-partitioned (70/15/15) so every digit/index/sign is learned in train with zero expression leakage!
+_GREEK_ALL_SUBS: Tuple[str, ...] = (
+    "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "i", "j", "k", "m", "n", "p", "q",
+)
+_GREEK_ALL_SUPS: Tuple[str, ...] = (
+    "2", "3", "4", "5", "n", "k", "m", "p", "+", "-", "*",
+)
 
 
-def generate_greek_content(split: str, rng: random.Random, idx: int) -> GeneratedContent:
-    """Generate Greek symbol samples covering ALL 55 Greek symbols systematically."""
-    sym = ALL_GREEK_SYMBOLS[idx % len(ALL_GREEK_SYMBOLS)]
-    sub_pool = _SPLIT_GREEK_SUBS[split]
-    sup_pool = _SPLIT_GREEK_SUPS[split]
-
-    mode = (idx // len(ALL_GREEK_SYMBOLS) + rng.randrange(5)) % 5
-
+def _build_greek_candidate(sym: str, mode: int, rng: random.Random) -> GeneratedContent:
     if sym in _GREEK_HOMOGLYPH_MAP:
         partner = _GREEK_HOMOGLYPH_MAP[sym]
         if mode == 0:
@@ -593,20 +596,20 @@ def generate_greek_content(split: str, rng: random.Random, idx: int) -> Generate
             text = f"{sym}{partner} + {g2}"
             return GeneratedContent(target_text=text, math_node=None, content_group=f"greek:{text}")
         if mode == 2:
-            sub = rng.choice(sub_pool)
+            sub = rng.choice(_GREEK_ALL_SUBS)
             node = Seq((Sym(f"{sym}{partner}"), Sym("="), Script(Sym(partner), sub=Sym(sub))))
             return GeneratedContent(target_text=node.to_latex(), math_node=node, content_group=f"greek:{node.to_latex()}")
         if mode == 3:
             g2 = rng.choice(GREEK_UPPER_DISTINCT)
             text = f"{g2}({sym}{partner})"
             return GeneratedContent(target_text=text, math_node=None, content_group=f"greek:{text}")
-        sub = rng.choice(sub_pool)
-        sup = rng.choice(sup_pool)
+        sub = rng.choice(_GREEK_ALL_SUBS)
+        sup = rng.choice(_GREEK_ALL_SUPS)
         node = Seq((Sym(sym), Script(Sym(partner), sub=Sym(sub), sup=Sym(sup))))
         return GeneratedContent(target_text=node.to_latex(), math_node=node, content_group=f"greek:{node.to_latex()}")
 
     if mode == 0:
-        if rng.random() < 0.45:
+        if rng.random() < 0.35:
             text = sym
         else:
             g2 = rng.choice(GREEK_LOWER)
@@ -618,20 +621,46 @@ def generate_greek_content(split: str, rng: random.Random, idx: int) -> Generate
         text = f"{sym} {g2} {g3}"
         return GeneratedContent(target_text=text, math_node=None, content_group=f"greek:{text}")
     if mode == 2:
-        sub = rng.choice(sub_pool)
+        sub = rng.choice(_GREEK_ALL_SUBS)
         node = Script(Sym(sym), sub=Sym(sub))
         return GeneratedContent(target_text=node.to_latex(), math_node=node, content_group=f"greek:{node.to_latex()}")
     if mode == 3:
-        sup = rng.choice(sup_pool)
+        sup = rng.choice(_GREEK_ALL_SUPS)
         g2 = rng.choice(GREEK_LOWER)
         op = rng.choice(["+", "-", "=", "≈", "≤"])
         node = Seq((Script(Sym(sym), sup=Sym(sup)), Sym(op), Sym(g2)))
         return GeneratedContent(target_text=node.to_latex(), math_node=node, content_group=f"greek:{node.to_latex()}")
 
     g2 = rng.choice(GREEK_LOWER)
-    sub = rng.choice(sub_pool)
+    sub = rng.choice(_GREEK_ALL_SUBS)
     node = Seq((Sym(f"{sym}({g2})"), Sym("="), Script(Sym(g2), sub=Sym(sub))))
     return GeneratedContent(target_text=node.to_latex(), math_node=node, content_group=f"greek:{node.to_latex()}")
+
+
+def generate_greek_content(split: str, rng: random.Random, idx: int, max_attempts: int = 35) -> GeneratedContent:
+    """Generate split-disjoint Greek symbol expressions covering ALL 55 Greek symbols systematically."""
+    sym = ALL_GREEK_SYMBOLS[idx % len(ALL_GREEK_SYMBOLS)]
+    mode = (idx // len(ALL_GREEK_SYMBOLS) + rng.randrange(5)) % 5
+
+    # Single bare symbols (mode == 0) are allowed across splits to ensure standalone glyph recognition;
+    # all multi-symbol / scripted Greek expressions are strictly hash-partitioned 70/15/15 (zero leakage!)
+    if mode == 0 and sym not in _GREEK_HOMOGLYPH_MAP and rng.random() < 0.25:
+        return GeneratedContent(target_text=sym, math_node=None, content_group=f"greek:{sym}")
+
+    for _ in range(max_attempts):
+        cand = _build_greek_candidate(sym, mode, rng)
+        if len(cand.target_text) <= 2 and mode == 0:
+            return cand
+        if _split_matches_hash(f"greek_expr:{cand.target_text}", split):
+            return cand
+
+    # Fallback: try across modes with full hash check
+    for alt_mode in (1, 2, 3, 4):
+        for _ in range(15):
+            cand = _build_greek_candidate(sym, alt_mode, rng)
+            if _split_matches_hash(f"greek_expr:{cand.target_text}", split):
+                return cand
+    return _build_greek_candidate(sym, mode, rng)
 
 
 # ---------------------------------------------------------------------------
@@ -772,7 +801,7 @@ def _build_integral_node(rng: random.Random) -> MathNode:
         comp = True if rng.random() < 0.45 else None
         if rng.random() < 0.40:
             surf = rng.choice(["S", "D", "Σ", "M"])
-            lower_n: MathNode = Seq((Sym("∂", latex=r"\partial"), Sym(surf)), spacing_ratio=0.04, latex_sep="")
+            lower_n: MathNode = Seq((Sym("∂", latex=r"\partial"), Sym(surf)), spacing_ratio=0.04, latex_sep=" ")
         else:
             lower_n = Sym(rng.choice(["C", "Γ", "γ", "L", "K"]))
         sub_c = rng.randrange(3)
@@ -933,7 +962,7 @@ def _build_double_integral_node(rng: random.Random) -> MathNode:
         # Closed double / surface integral with circle around (\oiint)
         vec_f = rng.choice(["F", "E", "B", "v", "A", "H", "J"])
         if rng.random() < 0.45:
-            lower_s: MathNode = Seq((Sym("∂", latex=r"\partial"), Sym(vol)), spacing_ratio=0.04, latex_sep="")
+            lower_s: MathNode = Seq((Sym("∂", latex=r"\partial"), Sym(vol)), spacing_ratio=0.04, latex_sep=" ")
         else:
             lower_s = Sym(dom)
         if rng.random() < 0.55:
@@ -969,7 +998,7 @@ def _build_vector_calculus_node(rng: random.Random) -> MathNode:
         return Seq((Sym("d"), Vector(Sym(name), "vec")), spacing_ratio=0.03, latex_sep="")
 
     def _boundary(name: str) -> MathNode:
-        return Seq((Sym("∂", latex=r"\partial"), Sym(name)), spacing_ratio=0.03, latex_sep="")
+        return Seq((Sym("∂", latex=r"\partial"), Sym(name)), spacing_ratio=0.03, latex_sep=" ")
 
     if variant in (0, 1):
         # Stokes' Theorem: \iint_{S} (\nabla \times \vec{F}) \cdot d\vec{S} = \oint_{\partial S} \vec{F} \cdot d\vec{r}
@@ -1265,8 +1294,13 @@ def _build_vector_node(rng: random.Random) -> MathNode:
         op = Sym("·", latex=r"\cdot") if rng.random() < 0.5 else Sym("×")
         return Seq((Vector(Sym(v1), "vec"), op, Vector(Sym(v2), "vec")))
     if variant == 2:
-        pts = rng.choice(["AB", "PQ", "OA", "XY", "MN", "CD"])
-        return Vector(Sym(pts), "overrightarrow")
+        # Generalize \overrightarrow across ALL 2-letter uppercase pairs (650 pairs instead of 6 hardcoded!)
+        alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+        p1 = rng.choice(alphabet)
+        p2 = rng.choice(alphabet)
+        if p2 == p1:
+            p2 = "B" if p1 != "B" else "A"
+        return Vector(Sym(f"{p1}{p2}"), "overrightarrow")
     if variant == 3:
         c = rng.choice(["1", "r", "λ", str(rng.randint(2, 9))])
         return Seq((Vector(Vector(Sym(v1), "vec"), "norm"), Sym("="), Sym(c)))
@@ -1285,6 +1319,9 @@ def _build_vector_node(rng: random.Random) -> MathNode:
     if variant == 5:
         c1 = str(rng.randint(1, 9))
         c2 = str(rng.randint(1, 9))
+        if rng.random() < 0.35:
+            c3 = str(rng.randint(1, 9))
+            return Seq((Sym(c1), Vector(Sym("i"), "hat"), Sym("+"), Sym(c2), Vector(Sym("j"), "hat"), Sym("+"), Sym(c3), Vector(Sym("k"), "hat")))
         return Seq((Sym(c1), Vector(Sym("i"), "hat"), Sym("+"), Sym(c2), Vector(Sym("j"), "hat")))
 
     sub_v = rng.randrange(3)

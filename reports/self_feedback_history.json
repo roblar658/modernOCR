@@ -1,25 +1,25 @@
 {
   "device": "cuda",
   "base_checkpoint": "checkpoints\\best_model.pt",
-  "base_epoch": 65,
+  "base_epoch": 37,
   "baseline_val": {
-    "cer": 0.01592,
-    "ter": 0.01885,
-    "exact_match": 0.83457,
+    "cer": 0.01293,
+    "ter": 0.01506,
+    "exact_match": 0.90556,
     "by_domain_em": {
-      "greek": 0.745,
-      "math": 0.85595,
-      "text": 0.90917
+      "greek": 0.96667,
+      "math": 0.85476,
+      "text": 0.88
     }
   },
-  "best_round": 0,
-  "best_val_ter": 0.01885,
-  "best_val_exact_match": 0.83457,
+  "best_round": 5,
+  "best_val_ter": 0.01158,
+  "best_val_exact_match": 0.92284,
   "config": {
-    "rounds": 4,
-    "probes_per_round": 2600,
+    "rounds": 5,
+    "probes_per_round": 2800,
     "epochs_per_round": 2,
-    "focused_probe_fraction": 0.45,
+    "focused_probe_fraction": 0.58,
     "hard_oversample": 2,
     "fresh_rerenders_per_failure": 1,
     "replay_ratio": 1.6,
@@ -27,14 +27,14 @@
     "max_replay_samples": 9000,
     "batch_size": 64,
     "decode_batch_size": 128,
-    "learning_rate": 0.00018,
+    "learning_rate": 0.00015,
     "min_lr": 2.5e-05,
     "weight_decay": 0.01,
     "grad_clip": 1.0,
     "label_smoothing": 0.05,
     "aux_loss_weight": 0.15,
     "use_amp": true,
-    "seed": 200,
+    "seed": 405,
     "fonts": [
       "Roboto",
       "OpenSans",
@@ -67,247 +67,753 @@
   "rounds": [
     {
       "round": 1,
-      "lr": 0.00018,
-      "probes_evaluated": 2600,
-      "probe_exact_match": 0.92808,
-      "probe_cer": 0.01147,
-      "probe_ter": 0.01291,
-      "hard_failures_mined": 187,
-      "train_samples_used": 4361,
-      "train_loss": 0.51845,
-      "self_correction_rate": 0.96257,
-      "failures_fixed": 180,
-      "val_loss": 0.67568,
-      "val_cer": 0.01739,
-      "val_ter": 0.01987,
-      "val_exact_match": 0.83117,
+      "lr": 0.00015,
+      "probes_evaluated": 2800,
+      "probe_exact_match": 0.87286,
+      "probe_cer": 0.01541,
+      "probe_ter": 0.01927,
+      "hard_failures_mined": 356,
+      "train_samples_used": 4868,
+      "train_loss": 0.52426,
+      "self_correction_rate": 0.91011,
+      "failures_fixed": 324,
+      "val_loss": 0.62268,
+      "val_cer": 0.01316,
+      "val_ter": 0.01594,
+      "val_exact_match": 0.90648,
       "val_domain_em": {
-        "greek": 0.7425,
-        "math": 0.85833,
-        "text": 0.90083
+        "greek": 0.96917,
+        "math": 0.86905,
+        "text": 0.87
       },
       "val_domain_ter": {
-        "greek": 0.04167,
-        "math": 0.01765,
-        "text": 0.01195
+        "greek": 0.00649,
+        "math": 0.01963,
+        "text": 0.01662
       },
       "top_confusions": [
         {
-          "ref": "3",
-          "pred": "2",
-          "count": 6
+          "ref": "2",
+          "pred": "3",
+          "count": 22
         },
         {
-          "ref": "-",
+          "ref": "m",
+          "pred": "n",
+          "count": 8
+        },
+        {
+          "ref": "+",
+          "pred": "*",
+          "count": 8
+        },
+        {
+          "ref": "3",
+          "pred": "2",
+          "count": 7
+        },
+        {
+          "ref": "z",
+          "pred": "x",
+          "count": 7
+        },
+        {
+          "ref": "*",
           "pred": "+",
+          "count": 7
+        },
+        {
+          "ref": "5",
+          "pred": "3",
+          "count": 5
+        },
+        {
+          "ref": "6",
+          "pred": "8",
           "count": 5
         },
         {
           "ref": "i",
           "pred": "l",
-          "count": 4
-        },
-        {
-          "ref": "5",
-          "pred": "3",
-          "count": 3
-        },
-        {
-          "ref": "ζ",
-          "pred": "ξ",
-          "count": 3
+          "count": 5
         },
         {
           "ref": "n",
           "pred": "m",
-          "count": 3
+          "count": 5
         },
         {
-          "ref": "1",
-          "pred": "3",
-          "count": 3
+          "ref": "5",
+          "pred": "8",
+          "count": 4
         },
         {
-          "ref": "Ψ",
-          "pred": "ψ",
-          "count": 3
-        },
-        {
-          "ref": "s",
-          "pred": "t",
-          "count": 3
-        },
-        {
-          "ref": "2",
-          "pred": "3",
-          "count": 3
-        },
-        {
-          "ref": "I",
-          "pred": "i",
-          "count": 2
-        },
-        {
-          "ref": "2",
-          "pred": "1",
-          "count": 2
+          "ref": "θ",
+          "pred": "0",
+          "count": 4
         }
       ],
       "example_corrections": [
         {
-          "stratum_id": "math|operators_relations|sz24|b1_i1_u1",
-          "target": "t ° x",
-          "before_ocr": "ι^{+} - α",
-          "after_ocr": "t ° x",
+          "stratum_id": "math|operators_relations|sz14|b0_i1_u1",
+          "target": "∀z ∈ A",
+          "before_ocr": "ν^{-} ≤ λ",
+          "after_ocr": "∀z ∈ A",
           "fixed": true
         },
         {
-          "stratum_id": "text|Ubuntu|sz18|b0_i1_u1",
+          "stratum_id": "text|Inter|sz24|b0_i0_u1",
+          "target": "Wipp",
+          "before_ocr": "Μμ",
+          "after_ocr": "Wipp",
+          "fixed": true
+        },
+        {
+          "stratum_id": "greek|Ubuntu|sz18|b0_i1_u1",
+          "target": "ψ",
+          "before_ocr": "Ψ",
+          "after_ocr": "ψ",
+          "fixed": true
+        },
+        {
+          "stratum_id": "greek|OpenSans|sz14|b0_i1_u0",
+          "target": "ζ, ω",
+          "before_ocr": "ζ ω Ψ",
+          "after_ocr": "ζ, ω",
+          "fixed": true
+        },
+        {
+          "stratum_id": "text|STIXGeneral|sz14|b0_i0_u1",
+          "target": "10.",
+          "before_ocr": "la.",
+          "after_ocr": "10.",
+          "fixed": true
+        },
+        {
+          "stratum_id": "text|STIXGeneral|sz14|b0_i0_u0",
+          "target": "598.1 Hz",
+          "before_ocr": "søg, Hz",
+          "after_ocr": "598.1 Hz",
+          "fixed": true
+        },
+        {
+          "stratum_id": "math|operators_relations|sz24|b1_i1_u1",
+          "target": "v ∩ x",
+          "before_ocr": "ν η ϰ",
+          "after_ocr": "v ∩ x",
+          "fixed": true
+        },
+        {
+          "stratum_id": "math|matrix|sz38|b1_i1_u1",
+          "target": "\\begin{pmatrix} m_{31} & a \\\\ θ & k \\end{pmatrix}",
+          "before_ocr": "\\begin{pmatrix} m_{31} & a_{31} & a \\\\ θ & θ & k \\end{pmatrix}",
+          "after_ocr": "\\begin{pmatrix} m_{31} & a \\\\ θ & k \\end{pmatrix}",
+          "fixed": true
+        },
+        {
+          "stratum_id": "greek|Ubuntu|sz14|b0_i1_u1",
+          "target": "α, ψ",
+          "before_ocr": "ο, Ψ",
+          "after_ocr": "α, ψ",
+          "fixed": true
+        },
+        {
+          "stratum_id": "text|STIXGeneral|sz14|b0_i1_u0",
+          "target": "lys 48",
+          "before_ocr": "hog 48",
+          "after_ocr": "lys 48",
+          "fixed": true
+        },
+        {
+          "stratum_id": "math|matrix|sz24|b0_i0_u0",
+          "target": "\\begin{bmatrix} 3 & z \\\\ a & 5 \\end{bmatrix}",
+          "before_ocr": "\\begin{bmatrix} 3 & z & z \\\\ a & 5 & 5 \\end{bmatrix}",
+          "after_ocr": "\\begin{bmatrix} 3 & z \\\\ a & 5 \\end{bmatrix}",
+          "fixed": true
+        },
+        {
+          "stratum_id": "math|matrix|sz14|b0_i0_u1",
+          "target": "\\begin{pmatrix} -2 & 7 & -2 \\\\ -6 & -8 & -2 \\end{pmatrix}",
+          "before_ocr": "\\begin{pmatrix} -2 & 7 & -2 \\\\ -6 & -8 & -2 \\\\ ω & -6 & -4 \\end{pmatrix}",
+          "after_ocr": "\\begin{pmatrix} -2 & 7 & -2 \\\\ -6 & -8 & -2 \\\\ -6 & -9 & -2 \\end{pmatrix}",
+          "fixed": false
+        }
+      ],
+      "improved_best": false,
+      "seconds": 193.29
+    },
+    {
+      "round": 2,
+      "lr": 0.0001381,
+      "probes_evaluated": 2800,
+      "probe_exact_match": 0.86,
+      "probe_cer": 0.01816,
+      "probe_ter": 0.02273,
+      "hard_failures_mined": 392,
+      "train_samples_used": 4976,
+      "train_loss": 0.52345,
+      "self_correction_rate": 0.90051,
+      "failures_fixed": 353,
+      "val_loss": 0.62149,
+      "val_cer": 0.01231,
+      "val_ter": 0.01506,
+      "val_exact_match": 0.91049,
+      "val_domain_em": {
+        "greek": 0.96833,
+        "math": 0.86667,
+        "text": 0.88333
+      },
+      "val_domain_ter": {
+        "greek": 0.00624,
+        "math": 0.01928,
+        "text": 0.01497
+      },
+      "top_confusions": [
+        {
+          "ref": "n",
+          "pred": "m",
+          "count": 15
+        },
+        {
+          "ref": "2",
+          "pred": "3",
+          "count": 11
+        },
+        {
+          "ref": "3",
+          "pred": "2",
+          "count": 10
+        },
+        {
+          "ref": "8",
+          "pred": "5",
+          "count": 9
+        },
+        {
+          "ref": "i",
+          "pred": "l",
+          "count": 7
+        },
+        {
+          "ref": "m",
+          "pred": "n",
+          "count": 6
+        },
+        {
+          "ref": "-",
+          "pred": "+",
+          "count": 6
+        },
+        {
+          "ref": "s",
+          "pred": "x",
+          "count": 5
+        },
+        {
+          "ref": "z",
+          "pred": "x",
+          "count": 5
+        },
+        {
+          "ref": "9",
+          "pred": "3",
+          "count": 5
+        },
+        {
+          "ref": "5",
+          "pred": "3",
+          "count": 4
+        },
+        {
+          "ref": "Ψ",
+          "pred": "ψ",
+          "count": 4
+        }
+      ],
+      "example_corrections": [
+        {
+          "stratum_id": "greek|NotoSans|sz14|b0_i0_u0",
+          "target": "χ χ Π",
+          "before_ocr": "Xx Ti",
+          "after_ocr": "χ χ Π",
+          "fixed": true
+        },
+        {
+          "stratum_id": "text|STIXGeneral|sz14|b0_i0_u1",
+          "target": "* Du av",
+          "before_ocr": "400.7 %",
+          "after_ocr": "* Du av",
+          "fixed": true
+        },
+        {
+          "stratum_id": "greek|Lato|sz14|b0_i1_u0",
+          "target": "ξ + γ_{5}",
+          "before_ocr": "ξ^{4} + γ",
+          "after_ocr": "ξ + γ_{5}",
+          "fixed": true
+        },
+        {
+          "stratum_id": "greek|Lato|sz14|b1_i0_u1",
+          "target": "π, Οο",
+          "before_ocr": "π ο Φ",
+          "after_ocr": "π, Οο",
+          "fixed": true
+        },
+        {
+          "stratum_id": "greek|Ubuntu|sz14|b1_i1_u0",
+          "target": "Σ + ϰ_{i}",
+          "before_ocr": "Σ φ_{i}^{+}",
+          "after_ocr": "Σ + ϰ_{i}",
+          "fixed": true
+        },
+        {
+          "stratum_id": "math|matrix|sz24|b0_i1_u0",
+          "target": "\\begin{pmatrix} k & 6 \\\\ x_{21} & z \\end{pmatrix}",
+          "before_ocr": "\\begin{pmatrix} k & 6 & θ \\\\ x_{31} & x_{31} & 5 \\end{pmatrix}",
+          "after_ocr": "\\begin{pmatrix} k & 6 \\\\ x_{21} & z & z \\end{pmatrix}",
+          "fixed": false
+        },
+        {
+          "stratum_id": "math|matrix|sz14|b0_i1_u1",
+          "target": "\\begin{pmatrix} γ & a_{12} \\\\ p & 6 \\end{pmatrix}",
+          "before_ocr": "\\begin{pmatrix} y & a_{12} & a_{12} \\\\ p & 6 & 6 \\end{pmatrix}",
+          "after_ocr": "\\begin{pmatrix} y & a_{12} & a_{12} \\\\ p & 6 & 6 \\end{pmatrix}",
+          "fixed": false
+        },
+        {
+          "stratum_id": "math|matrix|sz24|b0_i0_u0",
+          "target": "\\begin{bmatrix} \\frac{θ}{θ} & e^{-2θ} \\\\ 4θ^{2} & θ+3 \\end{bmatrix}",
+          "before_ocr": "\\begin{bmatrix} θ & θ & -2θ \\\\ \\frac{3}{θ} & θ+3 \\\\ 4θ^{2} & θ+3 \\end{bmatrix}",
+          "after_ocr": "\\begin{bmatrix} \\frac{θ}{θ} & e^{-2θ} \\\\ 4θ^{2} & θ+3 \\end{bmatrix}",
+          "fixed": true
+        },
+        {
+          "stratum_id": "math|matrix|sz30|b0_i1_u0",
+          "target": "\\begin{pmatrix} 1 & -4 \\\\ b & x_{32} \\end{pmatrix}",
+          "before_ocr": "\\begin{pmatrix} 1 & -4 & -4 \\\\ b & x_{32} & x_{32} \\end{pmatrix}",
+          "after_ocr": "\\begin{pmatrix} 1 & -4 \\\\ b & x_{32} \\end{pmatrix}",
+          "fixed": true
+        },
+        {
+          "stratum_id": "math|matrix|sz14|b0_i0_u1",
+          "target": "\\begin{bmatrix} -4 & x_{11} \\\\ c & γ \\end{bmatrix}",
+          "before_ocr": "\\begin{bmatrix} 4 & x_{11} & x_{11} \\\\ c & γ & γ \\end{bmatrix}",
+          "after_ocr": "\\begin{bmatrix} -4 & x_{11} & x_{11} \\\\ c & γ & γ \\end{bmatrix}",
+          "fixed": false
+        },
+        {
+          "stratum_id": "greek|Lato|sz18|b1_i0_u0",
+          "target": "γ, Χχ",
+          "before_ocr": "γ χ χ",
+          "after_ocr": "γ, Χχ",
+          "fixed": true
+        },
+        {
+          "stratum_id": "math|matrix|sz14|b1_i1_u0",
+          "target": "\\begin{bmatrix} a_{33} & -2 \\\\ β & a_{11} \\end{bmatrix}",
+          "before_ocr": "\\begin{bmatrix} a_{32} & -2 & -2 \\\\ β & a_{11} & a_{11} \\end{bmatrix}",
+          "after_ocr": "\\begin{bmatrix} a_{33} & -2 & -2 \\\\ β & a_{11} & a_{11} \\end{bmatrix}",
+          "fixed": false
+        }
+      ],
+      "improved_best": true,
+      "seconds": 180.52
+    },
+    {
+      "round": 3,
+      "lr": 0.0001068,
+      "probes_evaluated": 2800,
+      "probe_exact_match": 0.8675,
+      "probe_cer": 0.01747,
+      "probe_ter": 0.02145,
+      "hard_failures_mined": 371,
+      "train_samples_used": 4913,
+      "train_loss": 0.52673,
+      "self_correction_rate": 0.84636,
+      "failures_fixed": 314,
+      "val_loss": 0.61521,
+      "val_cer": 0.0115,
+      "val_ter": 0.01333,
+      "val_exact_match": 0.91358,
+      "val_domain_em": {
+        "greek": 0.96417,
+        "math": 0.87262,
+        "text": 0.89167
+      },
+      "val_domain_ter": {
+        "greek": 0.00738,
+        "math": 0.01583,
+        "text": 0.01361
+      },
+      "top_confusions": [
+        {
+          "ref": "3",
+          "pred": "2",
+          "count": 12
+        },
+        {
+          "ref": "2",
+          "pred": "3",
+          "count": 10
+        },
+        {
+          "ref": "i",
+          "pred": "l",
+          "count": 9
+        },
+        {
+          "ref": "n",
+          "pred": "m",
+          "count": 9
+        },
+        {
+          "ref": "m",
+          "pred": "n",
+          "count": 6
+        },
+        {
+          "ref": "l",
+          "pred": "i",
+          "count": 5
+        },
+        {
+          "ref": "j",
+          "pred": "i",
+          "count": 5
+        },
+        {
+          "ref": "5",
+          "pred": "8",
+          "count": 5
+        },
+        {
+          "ref": "z",
+          "pred": "2",
+          "count": 5
+        },
+        {
+          "ref": "w",
+          "pred": "v",
+          "count": 4
+        },
+        {
+          "ref": "Ψ",
+          "pred": "ψ",
+          "count": 4
+        },
+        {
+          "ref": "+",
+          "pred": "-",
+          "count": 4
+        }
+      ],
+      "example_corrections": [
+        {
+          "stratum_id": "math|matrix|sz24|b0_i1_u1",
+          "target": "\\begin{bmatrix} y & -3 \\\\ β & -3 \\end{bmatrix}",
+          "before_ocr": "\\begin{bmatrix} y & -3 & -3 \\\\ β & -3 & -3 \\\\ β & -3 & -3 \\end{bmatrix}",
+          "after_ocr": "\\begin{bmatrix} y & -3 & -3 \\\\ β & -3 & -3 \\\\ β & -3 & -3 \\end{bmatrix}",
+          "fixed": false
+        },
+        {
+          "stratum_id": "text|DejaVuSans|sz18|b1_i0_u0",
+          "target": "-",
+          "before_ocr": "•",
+          "after_ocr": "-",
+          "fixed": true
+        },
+        {
+          "stratum_id": "greek|NotoSans|sz30|b1_i0_u0",
+          "target": "φ",
+          "before_ocr": "ϕ",
+          "after_ocr": "φ",
+          "fixed": true
+        },
+        {
+          "stratum_id": "math|operators_relations|sz30|b0_i0_u1",
+          "target": "u ⋯ v",
+          "before_ocr": "u ÷ v ∼ v",
+          "after_ocr": "u ÷ v",
+          "fixed": false
+        },
+        {
+          "stratum_id": "math|matrix|sz24|b1_i0_u0",
+          "target": "\\begin{bmatrix} b & -7 \\\\ k & a_{12} \\end{bmatrix}",
+          "before_ocr": "\\begin{bmatrix} b & -7 & 7 \\\\ k & a_{12} & a_{12} & a_{12} \\end{bmatrix}",
+          "after_ocr": "\\begin{bmatrix} b & -7 & 7 \\\\ k & a_{12} & a_{12} & a_{12} \\end{bmatrix}",
+          "fixed": false
+        },
+        {
+          "stratum_id": "greek|OpenSans|sz14|b0_i1_u0",
+          "target": "ι, Χχ",
+          "before_ocr": "ι χ ϰ",
+          "after_ocr": "ι, Χχ",
+          "fixed": true
+        },
+        {
+          "stratum_id": "greek|Roboto|sz14|b0_i1_u0",
+          "target": "γ, Υυ",
+          "before_ocr": "γ ν Ψ",
+          "after_ocr": "γ, Υυ",
+          "fixed": true
+        },
+        {
+          "stratum_id": "math|matrix|sz14|b0_i1_u1",
+          "target": "\\begin{bmatrix} λ & -4 & 4 \\\\ -7 & d & a_{32} \\end{bmatrix}",
+          "before_ocr": "\\begin{bmatrix} λ & -4 & 4 \\\\ -7 & d & a_{32} \\\\ -7 & a_{32} & a_{32 \\end{bmatrix}",
+          "after_ocr": "\\begin{bmatrix} λ & -4 & 4 \\\\ -7 & d & a_{32} \\end{bmatrix}",
+          "fixed": true
+        },
+        {
+          "stratum_id": "greek|DejaVuSerif|sz14|b1_i0_u0",
+          "target": "Χχ_{5}",
+          "before_ocr": "Χχ_{5}^{5}",
+          "after_ocr": "Χχ_{5}",
+          "fixed": true
+        },
+        {
+          "stratum_id": "greek|DejaVuSerif|sz14|b1_i0_u1",
+          "target": "Ββ_{i}",
+          "before_ocr": "Ββ_{i}^{p}",
+          "after_ocr": "Ββ_{i}",
+          "fixed": true
+        },
+        {
+          "stratum_id": "greek|DejaVuSerif|sz14|b0_i0_u1",
+          "target": "Ββ_{6}",
+          "before_ocr": "Ββ_{6}^{p}",
+          "after_ocr": "Ββ_{6}",
+          "fixed": true
+        },
+        {
+          "stratum_id": "math|matrix|sz18|b1_i0_u0",
+          "target": "\\begin{pmatrix} 2 & m_{32} \\\\ β & θ \\end{pmatrix}",
+          "before_ocr": "\\begin{pmatrix} 2 & m_{33} & m_{33} \\\\ β & θ & θ \\end{pmatrix}",
+          "after_ocr": "\\begin{pmatrix} 2 & m_{33} & a_{32} \\\\ β & θ & θ \\end{pmatrix}",
+          "fixed": false
+        }
+      ],
+      "improved_best": true,
+      "seconds": 173.1
+    },
+    {
+      "round": 4,
+      "lr": 6.82e-05,
+      "probes_evaluated": 2800,
+      "probe_exact_match": 0.88286,
+      "probe_cer": 0.01383,
+      "probe_ter": 0.01671,
+      "hard_failures_mined": 328,
+      "train_samples_used": 4784,
+      "train_loss": 0.52977,
+      "self_correction_rate": 0.77744,
+      "failures_fixed": 255,
+      "val_loss": 0.61227,
+      "val_cer": 0.0106,
+      "val_ter": 0.01248,
+      "val_exact_match": 0.91327,
+      "val_domain_em": {
+        "greek": 0.9625,
+        "math": 0.87619,
+        "text": 0.89
+      },
+      "val_domain_ter": {
+        "greek": 0.00726,
+        "math": 0.01339,
+        "text": 0.01395
+      },
+      "top_confusions": [
+        {
+          "ref": "n",
+          "pred": "m",
+          "count": 9
+        },
+        {
+          "ref": "ψ",
+          "pred": "Ψ",
+          "count": 7
+        },
+        {
+          "ref": "3",
+          "pred": "2",
+          "count": 7
+        },
+        {
+          "ref": "2",
+          "pred": "3",
+          "count": 4
+        },
+        {
+          "ref": "5",
+          "pred": "8",
+          "count": 4
+        },
+        {
+          "ref": "m",
+          "pred": "n",
+          "count": 4
+        },
+        {
+          "ref": "w",
+          "pred": "v",
+          "count": 4
+        },
+        {
+          "ref": "s",
+          "pred": "S",
+          "count": 4
+        },
+        {
+          "ref": "0",
+          "pred": "a",
+          "count": 4
+        },
+        {
+          "ref": "l",
+          "pred": "i",
+          "count": 4
+        },
+        {
+          "ref": "*",
+          "pred": "•",
+          "count": 3
+        },
+        {
+          "ref": "t",
+          "pred": "l",
+          "count": 3
+        }
+      ],
+      "example_corrections": [
+        {
+          "stratum_id": "math|operators_relations|sz38|b0_i0_u0",
+          "target": "v ° x",
+          "before_ocr": "ν^{-} ≈ χ",
+          "after_ocr": "v ° x",
+          "fixed": true
+        },
+        {
+          "stratum_id": "math|matrix|sz24|b1_i0_u0",
+          "target": "\\begin{bmatrix} -2 & -4 \\\\ 9 & -5 \\end{bmatrix}",
+          "before_ocr": "\\begin{bmatrix} -2 & -2 & -4 \\\\ 9 & 9 & -5 \\\\ 9 & -5 & -5 \\end{bmatrix}",
+          "after_ocr": "\\begin{bmatrix} -2 & -4 & -4 \\\\ 9 & -5 & -5 \\end{bmatrix}",
+          "fixed": false
+        },
+        {
+          "stratum_id": "math|matrix|sz14|b0_i0_u1",
+          "target": "\\begin{bmatrix} 4 & 4 \\\\ θ & m_{32} \\end{bmatrix}",
+          "before_ocr": "\\begin{bmatrix} 4 & -4 & 4 \\\\ θ & m_{32} & m_{32} & a_{32} \\end{bmatrix}",
+          "after_ocr": "\\begin{bmatrix} 4 & 4 & 4 \\\\ θ & m_{32} & m_{32} \\end{bmatrix}",
+          "fixed": false
+        },
+        {
+          "stratum_id": "greek|DejaVuSerif|sz30|b0_i1_u0",
+          "target": "χ",
+          "before_ocr": "Χχ",
+          "after_ocr": "χ",
+          "fixed": true
+        },
+        {
+          "stratum_id": "text|NotoSerif|sz14|b1_i0_u0",
           "target": "*",
           "before_ocr": "•",
           "after_ocr": "*",
           "fixed": true
         },
         {
-          "stratum_id": "greek|STIXGeneral|sz14|b0_i1_u1",
-          "target": "ξ χ Λ",
-          "before_ocr": "82.1 A",
-          "after_ocr": "ξ χ Λ",
+          "stratum_id": "greek|STIXGeneral|sz24|b1_i0_u0",
+          "target": "ι π Π",
+          "before_ocr": "17.1 H",
+          "after_ocr": "ι π Π",
           "fixed": true
         },
         {
-          "stratum_id": "greek|NotoSans|sz14|b0_i0_u1",
-          "target": "ϵ",
-          "before_ocr": "ε",
-          "after_ocr": "ϵ",
+          "stratum_id": "greek|STIXGeneral|sz14|b1_i0_u0",
+          "target": "Π",
+          "before_ocr": "π",
+          "after_ocr": "Π",
           "fixed": true
         },
         {
-          "stratum_id": "math|matrix|sz14|b1_i0_u1",
-          "target": "\\begin{pmatrix} y & -1 \\\\ q & x_{21} \\end{pmatrix}",
-          "before_ocr": "\\begin{pmatrix} y & -1 & -1 \\\\ q & x_{21} & x_{21} \\end{pmatrix}",
-          "after_ocr": "\\begin{pmatrix} y & -1 \\\\ q & x_{21} \\end{pmatrix}",
+          "stratum_id": "greek|NotoSerif|sz30|b0_i1_u0",
+          "target": "Λ",
+          "before_ocr": "Δ",
+          "after_ocr": "Λ",
           "fixed": true
         },
         {
-          "stratum_id": "math|operators_relations|sz24|b1_i1_u0",
-          "target": "t ∰ r",
-          "before_ocr": "t fig r",
-          "after_ocr": "t åf r",
+          "stratum_id": "text|Ubuntu|sz14|b0_i0_u0",
+          "target": "*",
+          "before_ocr": "•",
+          "after_ocr": "•",
           "fixed": false
         },
         {
-          "stratum_id": "text|Inter|sz14|b1_i1_u0",
-          "target": "3.",
-          "before_ocr": "2.",
-          "after_ocr": "3.",
+          "stratum_id": "greek|NotoSans|sz18|b0_i0_u0",
+          "target": "ς + γ_{m}",
+          "before_ocr": "ς^{+} + γ",
+          "after_ocr": "ς + γ_{m}",
           "fixed": true
         },
         {
-          "stratum_id": "math|matrix|sz24|b0_i0_u1",
-          "target": "\\begin{pmatrix} p & 4 \\\\ m_{31} & m_{11} \\end{pmatrix}",
-          "before_ocr": "\\begin{pmatrix} p & 4 & 4 \\\\ m_{31} & m_{11} & m_{11} \\end{pmatrix}",
-          "after_ocr": "\\begin{pmatrix} p & 4 \\\\ m_{31} & m_{11} \\end{pmatrix}",
+          "stratum_id": "greek|DejaVuSans|sz38|b0_i0_u0",
+          "target": "ζ + π_{7}",
+          "before_ocr": "ζ^{+} + π",
+          "after_ocr": "ζ + π_{7}",
           "fixed": true
         },
         {
-          "stratum_id": "math|matrix|sz24|b0_i0_u1",
-          "target": "\\begin{bmatrix} λ & ω \\\\ β & 9 \\end{bmatrix}",
-          "before_ocr": "\\begin{bmatrix} λ & ω & ω \\\\ β & 9 & 9 \\end{bmatrix}",
-          "after_ocr": "\\begin{bmatrix} λ & ω \\\\ β & 9 \\end{bmatrix}",
-          "fixed": true
-        },
-        {
-          "stratum_id": "text|Lato|sz14|b0_i1_u0",
-          "target": "Matrix Bedre,",
-          "before_ocr": "Mettet Bodse,",
-          "after_ocr": "Matrix Bedre,",
-          "fixed": true
-        },
-        {
-          "stratum_id": "math|matrix|sz24|b0_i0_u1",
-          "target": "P(θ) = \\begin{bmatrix} \\frac{2}{θ+4} & e^{-3θ} \\\\ -3θ & \\sin(θ) \\end{bmatrix}",
-          "before_ocr": "P(θ) = \\begin{bmatrix} 2 & e^{2θ} \\\\ \\frac{3}{θ-3} & \\tan(θ) \\end{bmatrix}",
-          "after_ocr": "P(θ) = \\begin{bmatrix} \\frac{2}{θ+4} & e^{-3θ} \\\\ -3θ & \\sin(θ) \\end{bmatrix}",
-          "fixed": true
-        },
-        {
-          "stratum_id": "text|OpenSans|sz38|b1_i1_u1",
-          "target": "Er Gi",
-          "before_ocr": "Εε Gi",
-          "after_ocr": "Er Gi",
-          "fixed": true
+          "stratum_id": "math|matrix|sz30|b1_i0_u1",
+          "target": "\\begin{pmatrix} 4 & a_{31} \\\\ -2 & x_{31} \\end{pmatrix}",
+          "before_ocr": "\\begin{pmatrix} 4 & a_{31} & a_{31} \\\\ -2 & x_{31} & x_{31} \\end{pmatrix}",
+          "after_ocr": "\\begin{pmatrix} 4 & a_{31} & a_{31} \\\\ -2 & x_{31} & x_{31} \\end{pmatrix}",
+          "fixed": false
         }
       ],
-      "improved_best": false,
-      "seconds": 123.93
+      "improved_best": true,
+      "seconds": 177.1
     },
     {
-      "round": 2,
-      "lr": 0.0001573,
-      "probes_evaluated": 2600,
-      "probe_exact_match": 0.885,
-      "probe_cer": 0.01897,
-      "probe_ter": 0.02286,
-      "hard_failures_mined": 299,
-      "train_samples_used": 4697,
-      "train_loss": 0.52554,
-      "self_correction_rate": 0.93311,
-      "failures_fixed": 279,
-      "val_loss": 0.67035,
-      "val_cer": 0.01818,
-      "val_ter": 0.0201,
-      "val_exact_match": 0.83333,
+      "round": 5,
+      "lr": 3.69e-05,
+      "probes_evaluated": 2800,
+      "probe_exact_match": 0.88393,
+      "probe_cer": 0.01506,
+      "probe_ter": 0.01828,
+      "hard_failures_mined": 325,
+      "train_samples_used": 4775,
+      "train_loss": 0.53568,
+      "self_correction_rate": 0.67077,
+      "failures_fixed": 218,
+      "val_loss": 0.60989,
+      "val_cer": 0.0098,
+      "val_ter": 0.01158,
+      "val_exact_match": 0.92284,
       "val_domain_em": {
-        "greek": 0.745,
-        "math": 0.86429,
-        "text": 0.9
+        "greek": 0.96833,
+        "math": 0.89167,
+        "text": 0.89917
       },
       "val_domain_ter": {
-        "greek": 0.04155,
-        "math": 0.01842,
-        "text": 0.01184
+        "greek": 0.00611,
+        "math": 0.01339,
+        "text": 0.0123
       },
       "top_confusions": [
         {
-          "ref": "+",
-          "pred": "{",
-          "count": 12
+          "ref": "n",
+          "pred": "m",
+          "count": 8
         },
         {
-          "ref": "{",
-          "pred": "+",
-          "count": 12
-        },
-        {
-          "ref": " ",
-          "pred": "+",
-          "count": 12
-        },
-        {
-          "ref": "_",
-          "pred": " ",
-          "count": 11
-        },
-        {
-          "ref": " ",
-          "pred": "^",
-          "count": 11
-        },
-        {
-          "ref": "ψ",
-          "pred": "Ψ",
-          "count": 10
+          "ref": "3",
+          "pred": "2",
+          "count": 8
         },
         {
           "ref": "i",
           "pred": "l",
-          "count": 9
-        },
-        {
-          "ref": "n",
-          "pred": "m",
-          "count": 7
+          "count": 8
         },
         {
           "ref": "2",
@@ -315,353 +821,34 @@
           "count": 5
         },
         {
-          "ref": "ϵ",
-          "pred": "ε",
+          "ref": "ψ",
+          "pred": "Ψ",
           "count": 5
         },
-        {
-          "ref": "π",
-          "pred": "τ",
-          "count": 4
-        },
-        {
-          "ref": "1",
-          "pred": " ",
-          "count": 4
-        }
-      ],
-      "example_corrections": [
-        {
-          "stratum_id": "greek|OpenSans|sz18|b1_i1_u0",
-          "target": "χ π ϱ",
-          "before_ocr": "Χ π_{0}^{+}",
-          "after_ocr": "χ π ϱ",
-          "fixed": true
-        },
-        {
-          "stratum_id": "greek|NotoSans|sz38|b0_i1_u1",
-          "target": "ξ + ω_{3}",
-          "before_ocr": "ξ \\frac{ξ}{s} + ω_{3}",
-          "after_ocr": "ξ + ω_{3}",
-          "fixed": true
-        },
-        {
-          "stratum_id": "greek|DejaVuSans|sz30|b0_i0_u1",
-          "target": "χ + Σ_{3}",
-          "before_ocr": "χ^{+} + Σ",
-          "after_ocr": "χ + Σ_{3}",
-          "fixed": true
-        },
-        {
-          "stratum_id": "greek|Lato|sz14|b0_i0_u1",
-          "target": "ϑ + ρ_{2}",
-          "before_ocr": "ϑ^{+} + ρ",
-          "after_ocr": "ϑ + ρ_{2}",
-          "fixed": true
-        },
-        {
-          "stratum_id": "greek|STIXGeneral|sz24|b0_i1_u0",
-          "target": "ξ + θ_{1}",
-          "before_ocr": "ξ^{+} + θ",
-          "after_ocr": "ξ + θ_{1}",
-          "fixed": true
-        },
-        {
-          "stratum_id": "greek|DejaVuSans|sz14|b0_i1_u0",
-          "target": "ξ + χ_{k}",
-          "before_ocr": "ξ^{+} + χ",
-          "after_ocr": "ξ + χ_{k}",
-          "fixed": true
-        },
-        {
-          "stratum_id": "greek|Lato|sz14|b0_i1_u0",
-          "target": "ψ + α_{4}",
-          "before_ocr": "ψ^{+} + α",
-          "after_ocr": "ψ + α_{4}",
-          "fixed": true
-        },
-        {
-          "stratum_id": "greek|DejaVuSerif|sz14|b0_i0_u1",
-          "target": "ξ + χ_{4}",
-          "before_ocr": "ξ^{+} + χ",
-          "after_ocr": "ξ + χ_{4}",
-          "fixed": true
-        },
-        {
-          "stratum_id": "greek|Ubuntu|sz18|b0_i0_u1",
-          "target": "ϵ + ϑ_{j}",
-          "before_ocr": "ϵ^{+} + θ",
-          "after_ocr": "ϵ + ϑ_{j}",
-          "fixed": true
-        },
-        {
-          "stratum_id": "greek|DejaVuSerif|sz38|b1_i0_u0",
-          "target": "ξ + α_{1}",
-          "before_ocr": "ξ^{+} + α",
-          "after_ocr": "ξ + α_{1}",
-          "fixed": true
-        },
-        {
-          "stratum_id": "greek|NotoSerif|sz14|b0_i0_u0",
-          "target": "ϵ + Σ_{4}",
-          "before_ocr": "ϵ^{+} + Σ",
-          "after_ocr": "ϵ + Σ_{4}",
-          "fixed": true
-        },
-        {
-          "stratum_id": "greek|OpenSans|sz30|b0_i0_u0",
-          "target": "ζ + ε_{1}",
-          "before_ocr": "ζ^{+} + ε",
-          "after_ocr": "ζ + ε_{1}",
-          "fixed": true
-        }
-      ],
-      "improved_best": false,
-      "seconds": 121.86
-    },
-    {
-      "round": 3,
-      "lr": 0.0001025,
-      "probes_evaluated": 2600,
-      "probe_exact_match": 0.91769,
-      "probe_cer": 0.01197,
-      "probe_ter": 0.01355,
-      "hard_failures_mined": 214,
-      "train_samples_used": 4442,
-      "train_loss": 0.52701,
-      "self_correction_rate": 0.81308,
-      "failures_fixed": 174,
-      "val_loss": 0.66896,
-      "val_cer": 0.01702,
-      "val_ter": 0.01973,
-      "val_exact_match": 0.82963,
-      "val_domain_em": {
-        "greek": 0.72833,
-        "math": 0.86786,
-        "text": 0.90417
-      },
-      "val_domain_ter": {
-        "greek": 0.0449,
-        "math": 0.01574,
-        "text": 0.01195
-      },
-      "top_confusions": [
         {
           "ref": "Ψ",
           "pred": "ψ",
-          "count": 12
-        },
-        {
-          "ref": "i",
-          "pred": "1",
-          "count": 6
-        },
-        {
-          "ref": "n",
-          "pred": "m",
           "count": 5
         },
         {
-          "ref": "ψ",
-          "pred": "Ψ",
-          "count": 5
-        },
-        {
-          "ref": "2",
+          "ref": "1",
           "pred": "3",
+          "count": 5
+        },
+        {
+          "ref": "⊗",
+          "pred": "⊕",
           "count": 4
-        },
-        {
-          "ref": "i",
-          "pred": "l",
-          "count": 4
-        },
-        {
-          "ref": "J",
-          "pred": "j",
-          "count": 4
-        },
-        {
-          "ref": "z",
-          "pred": "x",
-          "count": 4
-        },
-        {
-          "ref": "2",
-          "pred": "z",
-          "count": 3
-        },
-        {
-          "ref": "å",
-          "pred": "d",
-          "count": 3
         },
         {
           "ref": "l",
           "pred": "i",
-          "count": 3
-        },
-        {
-          "ref": "Γ",
-          "pred": "γ",
-          "count": 2
-        }
-      ],
-      "example_corrections": [
-        {
-          "stratum_id": "math|operators_relations|sz14|b1_i1_u1",
-          "target": "x ∑ x",
-          "before_ocr": "x ≈ Χχ_{2}",
-          "after_ocr": "x ≈ x",
-          "fixed": false
-        },
-        {
-          "stratum_id": "greek|STIXGeneral|sz14|b0_i0_u0",
-          "target": "Δ",
-          "before_ocr": "å",
-          "after_ocr": "Δ",
-          "fixed": true
-        },
-        {
-          "stratum_id": "greek|DejaVuSerif|sz14|b0_i1_u1",
-          "target": "ν",
-          "before_ocr": "ψ",
-          "after_ocr": "ν",
-          "fixed": true
-        },
-        {
-          "stratum_id": "text|STIXGeneral|sz14|b1_i1_u1",
-          "target": "Helg",
-          "before_ocr": "Ηη",
-          "after_ocr": "Helg",
-          "fixed": true
-        },
-        {
-          "stratum_id": "math|matrix|sz38|b1_i1_u0",
-          "target": "C \\cdot A",
-          "before_ocr": "ϵ + Λ",
-          "after_ocr": "C \\cdot A",
-          "fixed": true
-        },
-        {
-          "stratum_id": "math|operators_relations|sz14|b0_i1_u0",
-          "target": "s ∏ r",
-          "before_ocr": "snr",
-          "after_ocr": "s Π Π",
-          "fixed": false
-        },
-        {
-          "stratum_id": "text|Lato|sz14|b0_i1_u1",
-          "target": "strol",
-          "before_ocr": "sird",
-          "after_ocr": "strol",
-          "fixed": true
-        },
-        {
-          "stratum_id": "text|Roboto|sz14|b0_i1_u0",
-          "target": "Vomm skonkzeir",
-          "before_ocr": "Vorm skontcorelter",
-          "after_ocr": "Vomm skonkzelter",
-          "fixed": false
-        },
-        {
-          "stratum_id": "math|matrix|sz14|b1_i1_u1",
-          "target": "\\begin{pmatrix} x-4 & \\frac{3}{x+1} \\\\ \\sin(x) & e^{2x} \\end{pmatrix}",
-          "before_ocr": "\\begin{pmatrix} x & -4 & -3 \\\\ ω & x^{21} & x^{2} \\end{pmatrix}",
-          "after_ocr": "\\begin{pmatrix} x-4 & \\frac{3}{x+1} \\\\ \\sin(x) & e^{2x} \\end{pmatrix}",
-          "fixed": true
-        },
-        {
-          "stratum_id": "greek|NotoSans|sz24|b0_i1_u0",
-          "target": "ξ, ξ",
-          "before_ocr": "ξ ξ ξ",
-          "after_ocr": "ξ, ξ",
-          "fixed": true
-        },
-        {
-          "stratum_id": "math|matrix|sz24|b1_i1_u0",
-          "target": "\\begin{pmatrix} \\frac{1}{t} & t^{2} \\\\ t-5 & e^{2t} \\end{pmatrix}",
-          "before_ocr": "\\begin{pmatrix} 1 & t^{2} & t^{2} \\\\ t-5 & e^{2t} & e^{2t} \\end{pmatrix}",
-          "after_ocr": "\\begin{pmatrix} \\frac{1}{t} & t^{2} \\\\ t-5 & e^{2t} \\end{pmatrix}",
-          "fixed": true
-        },
-        {
-          "stratum_id": "text|Lato|sz14|b0_i1_u1",
-          "target": "åpner å kjerne",
-          "before_ocr": "dpner å kjekkjeme",
-          "after_ocr": "åpner å kjerne",
-          "fixed": true
-        }
-      ],
-      "improved_best": false,
-      "seconds": 92.2
-    },
-    {
-      "round": 4,
-      "lr": 4.77e-05,
-      "probes_evaluated": 2600,
-      "probe_exact_match": 0.92077,
-      "probe_cer": 0.01068,
-      "probe_ter": 0.01217,
-      "hard_failures_mined": 206,
-      "train_samples_used": 4418,
-      "train_loss": 0.53234,
-      "self_correction_rate": 0.66505,
-      "failures_fixed": 137,
-      "val_loss": 0.66604,
-      "val_cer": 0.01672,
-      "val_ter": 0.01937,
-      "val_exact_match": 0.83117,
-      "val_domain_em": {
-        "greek": 0.73667,
-        "math": 0.8631,
-        "text": 0.90333
-      },
-      "val_domain_ter": {
-        "greek": 0.04266,
-        "math": 0.01675,
-        "text": 0.01115
-      },
-      "top_confusions": [
-        {
-          "ref": "ψ",
-          "pred": "Ψ",
-          "count": 10
-        },
-        {
-          "ref": "i",
-          "pred": "l",
-          "count": 9
-        },
-        {
-          "ref": "n",
-          "pred": "m",
-          "count": 6
-        },
-        {
-          "ref": "z",
-          "pred": "x",
           "count": 4
         },
         {
           "ref": "5",
           "pred": "3",
-          "count": 3
-        },
-        {
-          "ref": "k",
-          "pred": "l",
-          "count": 3
-        },
-        {
-          "ref": "a",
-          "pred": "o",
-          "count": 3
-        },
-        {
-          "ref": "-",
-          "pred": "+",
-          "count": 3
+          "count": 4
         },
         {
           "ref": "ø",
@@ -669,109 +856,99 @@
           "count": 3
         },
         {
-          "ref": "i",
-          "pred": "j",
-          "count": 3
-        },
-        {
-          "ref": "k",
-          "pred": "i",
-          "count": 3
-        },
-        {
-          "ref": "3",
-          "pred": "2",
+          "ref": ",",
+          "pred": ".",
           "count": 3
         }
       ],
       "example_corrections": [
         {
-          "stratum_id": "text|STIXGeneral|sz18|b0_i1_u0",
-          "target": "9.",
-          "before_ocr": "φ_{i}",
-          "after_ocr": "9.",
-          "fixed": true
-        },
-        {
-          "stratum_id": "text|DejaVuSans|sz14|b1_i1_u0",
-          "target": "Av)",
-          "before_ocr": "Λ(Νν)",
-          "after_ocr": "Av)",
-          "fixed": true
-        },
-        {
-          "stratum_id": "greek|DejaVuSerif|sz38|b1_i1_u0",
-          "target": "ξ",
-          "before_ocr": "ζ",
-          "after_ocr": "ξ",
-          "fixed": true
-        },
-        {
-          "stratum_id": "math|operators_relations|sz38|b1_i1_u1",
-          "target": "x ↔ t",
-          "before_ocr": "x ÷ 4 ∼ t",
-          "after_ocr": "x ↔ t",
-          "fixed": true
-        },
-        {
-          "stratum_id": "text|OpenSans|sz14|b0_i1_u0",
-          "target": "*",
-          "before_ocr": "x",
-          "after_ocr": "*",
-          "fixed": true
-        },
-        {
-          "stratum_id": "math|matrix|sz14|b1_i1_u0",
-          "target": "\\begin{vmatrix} a & 8 \\\\ 0 & 5 \\end{vmatrix}",
-          "before_ocr": "\\begin{vmatrix} 0 & 5 & 5 \\\\ 0 & 5 & 5 \\end{vmatrix}",
-          "after_ocr": "\\begin{vmatrix} a & 8 & 8 \\\\ 0 & 5 & 5 \\end{vmatrix}",
+          "stratum_id": "math|operators_relations|sz14|b1_i1_u1",
+          "target": "u ° s",
+          "before_ocr": "υ^{m} ≈ δ",
+          "after_ocr": "u ^{m} ≈ s",
           "fixed": false
         },
         {
-          "stratum_id": "math|matrix|sz24|b1_i1_u1",
-          "target": "\\begin{pmatrix} -2 & -8 \\\\ 6 & 8 \\end{pmatrix}",
-          "before_ocr": "\\begin{pmatrix} -2 & -8 & -8 \\\\ 6 & 6 & 8 \\end{pmatrix}",
-          "after_ocr": "\\begin{pmatrix} -2 & -8 \\\\ 6 & 8 \\end{pmatrix}",
-          "fixed": true
-        },
-        {
-          "stratum_id": "text|Ubuntu|sz14|b1_i0_u1",
-          "target": "flux π av zero",
-          "before_ocr": "Flen π av sare",
-          "after_ocr": "flun π av saro",
+          "stratum_id": "math|operators_relations|sz14|b1_i1_u1",
+          "target": "t ⨌ v",
+          "before_ocr": "t \\iiint_{V} v",
+          "after_ocr": "t \\iiint_{V} v",
           "fixed": false
         },
         {
-          "stratum_id": "greek|DejaVuSans|sz18|b0_i0_u0",
-          "target": "θ, Υυ",
-          "before_ocr": "θ, γ",
-          "after_ocr": "θ, Υυ",
+          "stratum_id": "math|matrix|sz38|b0_i1_u1",
+          "target": "A^{2}",
+          "before_ocr": "Α λ_{",
+          "after_ocr": "A^{2}",
           "fixed": true
         },
         {
-          "stratum_id": "greek|NotoSans|sz14|b0_i1_u0",
-          "target": "ζ, Ιι",
-          "before_ocr": "ζ, π",
-          "after_ocr": "ζ, Ιι",
-          "fixed": true
-        },
-        {
-          "stratum_id": "greek|Ubuntu|sz24|b1_i1_u0",
-          "target": "ϵ, Νν",
-          "before_ocr": "ϵ, N",
-          "after_ocr": "ϵ, Νν",
-          "fixed": true
-        },
-        {
-          "stratum_id": "math|operators_relations|sz38|b1_i1_u1",
-          "target": "s ∇ u",
-          "before_ocr": "s ∨ v",
-          "after_ocr": "s ∨ u",
+          "stratum_id": "greek|DejaVuSerif|sz14|b1_i0_u1",
+          "target": "ψ",
+          "before_ocr": "Ψ",
+          "after_ocr": "Ψ",
           "fixed": false
+        },
+        {
+          "stratum_id": "greek|Ubuntu|sz18|b1_i0_u1",
+          "target": "ψ",
+          "before_ocr": "Ψ",
+          "after_ocr": "ψ",
+          "fixed": true
+        },
+        {
+          "stratum_id": "math|matrix|sz38|b0_i0_u0",
+          "target": "A^{T}",
+          "before_ocr": "Δ T r",
+          "after_ocr": "A^{T}",
+          "fixed": true
+        },
+        {
+          "stratum_id": "greek|NotoSerif|sz30|b1_i0_u1",
+          "target": "Νν_{i}",
+          "before_ocr": "Ν ν_{1}^{N}",
+          "after_ocr": "Νν_{i}",
+          "fixed": true
+        },
+        {
+          "stratum_id": "greek|NotoSans|sz30|b1_i0_u0",
+          "target": "φ",
+          "before_ocr": "ϕ",
+          "after_ocr": "ϕ",
+          "fixed": false
+        },
+        {
+          "stratum_id": "text|STIXGeneral|sz14|b0_i1_u0",
+          "target": "551.2 Hz",
+          "before_ocr": "ss 12.",
+          "after_ocr": "551.2 Hz",
+          "fixed": true
+        },
+        {
+          "stratum_id": "greek|DejaVuSans|sz18|b1_i0_u0",
+          "target": "Κ κ_{0}^{p}",
+          "before_ocr": "κ κ ρ",
+          "after_ocr": "Κ κ_{0}^{p}",
+          "fixed": true
+        },
+        {
+          "stratum_id": "math|operators_relations|sz14|b0_i1_u1",
+          "target": "y ⇔ z",
+          "before_ocr": "y ces. z",
+          "after_ocr": "y ⇔ z",
+          "fixed": true
+        },
+        {
+          "stratum_id": "text|Ubuntu|sz14|b0_i0_u1",
+          "target": "alt)",
+          "before_ocr": "al(Ιι)",
+          "after_ocr": "alt)",
+          "fixed": true
         }
       ],
-      "improved_best": false,
-      "seconds": 91.89
+      "improved_best": true,
+      "seconds": 171.36
     }
   ]
 }

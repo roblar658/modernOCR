@@ -28,7 +28,7 @@ from .config import FREE_FONT_FAMILIES, ModelConfig, TrainConfig
 from .dataset import NormalizationStats, OCRStrataDataset, compute_train_normalization, make_collate_fn
 from .layout import LayoutChunk, draw_layout_overlay, segment_document_image
 from .metrics import PredictionItem, evaluate_stratified_predictions, save_evaluation_report
-from .model import StratifiedOCRModel
+from .model import ModelEMA, StratifiedOCRModel
 from .strata import ID_TO_DOMAIN, SampleRecord, StratifiedBatchSampler, load_manifest
 from .tokenizer import OCRTokenizer
 
@@ -380,6 +380,7 @@ def train_stratified_ocr(
     amp_dt = _amp_dtype(device)
     use_grad_scaler = amp_enabled and amp_dt == torch.float16
     scaler = torch.amp.GradScaler("cuda", enabled=use_grad_scaler)
+    ema = ModelEMA(model, decay=train_cfg.ema_decay) if train_cfg.use_ema else None
 
     patience_counter = 0
     end_epoch = start_epoch + train_cfg.epochs - 1
@@ -387,8 +388,10 @@ def train_stratified_ocr(
 
     print(
         f"Training StratifiedOCRModel ({model.num_parameters():,} params) on {device} | "
+        f"grid={getattr(model_cfg, 'vertical_grid', 4)}x{384 // getattr(model_cfg, 'horizontal_stride', 4)} | "
         f"vocab={len(tokenizer)} | train={len(train_records)} | val={len(val_records)} | "
-        f"strata={len(batch_sampler.strata_ids)} | epochs={start_epoch}..{end_epoch} | amp={amp_enabled} ({amp_dt})"
+        f"strata={len(batch_sampler.strata_ids)} | epochs={start_epoch}..{end_epoch} | "
+        f"amp={amp_enabled} ({amp_dt}) | ema={train_cfg.use_ema}"
     )
 
     for epoch in range(start_epoch, end_epoch + 1):
@@ -444,6 +447,9 @@ def train_stratified_ocr(
                 torch.nn.utils.clip_grad_norm_(model.parameters(), train_cfg.grad_clip)
                 optimizer.step()
 
+            if ema is not None:
+                ema.update(model)
+
             scheduler.step()
 
             bsz = images.size(0)
@@ -457,18 +463,42 @@ def train_stratified_ocr(
         train_seq_loss = running_seq / max(1, seen)
         train_aux_loss = running_aux / max(1, seen)
 
-        # Validation pass (verifiseringsdata)
-        val_loss = compute_eval_loss(
-            model, val_loader, device, tokenizer.pad_id, train_cfg.label_smoothing, train_cfg.aux_loss_weight, train_cfg.use_amp
-        )
-        val_preds = predict_dataset(
-            model, val_loader, tokenizer, device, use_amp=train_cfg.use_amp, max_decode_len=max_val_decode_len
-        )
-        val_report = evaluate_stratified_predictions(val_preds, split_name="val", n_bootstrap=60)
-        val_overall = val_report["overall"]
-        val_ter = float(val_overall["ter"])
-        val_cer = float(val_overall["cer"])
-        val_em = float(val_overall["exact_match"])
+        # Validation pass (verifiseringsdata) — evaluate EMA weights once warmed up for smoother generalization
+        use_ema_eval = ema is not None and (epoch - start_epoch) >= 2
+        raw_backup = ema.copy_to(model) if use_ema_eval else None
+        try:
+            val_loss = compute_eval_loss(
+                model, val_loader, device, tokenizer.pad_id, train_cfg.label_smoothing, train_cfg.aux_loss_weight, train_cfg.use_amp
+            )
+            val_preds = predict_dataset(
+                model, val_loader, tokenizer, device, use_amp=train_cfg.use_amp, max_decode_len=max_val_decode_len
+            )
+            val_report = evaluate_stratified_predictions(val_preds, split_name="val", n_bootstrap=60)
+            val_overall = val_report["overall"]
+            val_ter = float(val_overall["ter"])
+            val_cer = float(val_overall["cer"])
+            val_em = float(val_overall["exact_match"])
+
+            improved = val_ter < best_val_ter - 1e-5
+            if improved:
+                best_val_ter = val_ter
+                best_epoch = epoch
+                patience_counter = 0
+                save_checkpoint(
+                    path=ckpt_dir / "best_model.pt",
+                    model=model,
+                    model_cfg=model_cfg,
+                    tokenizer=tokenizer,
+                    norm_stats=norm_stats,
+                    epoch=epoch,
+                    val_metrics=val_overall,
+                )
+                save_evaluation_report(val_report, reports_dir, prefix="val_best")
+            else:
+                patience_counter += 1
+        finally:
+            if raw_backup is not None:
+                model.load_state_dict(raw_backup, strict=True)
 
         # Difficulty-adaptive stratum reweighting after warmup epochs
         if train_cfg.adaptive_strata_reweighting and epoch >= max(2, train_cfg.warmup_epochs):
@@ -500,27 +530,10 @@ def train_stratified_ocr(
             "val_exact_match": val_em,
             "val_domain_em": dom_em,
             "val_domain_ter": dom_ter,
+            "ema_eval": use_ema_eval,
             "seconds": round(elapsed, 2),
         }
         history.append(epoch_entry)
-
-        improved = val_ter < best_val_ter - 1e-5
-        if improved:
-            best_val_ter = val_ter
-            best_epoch = epoch
-            patience_counter = 0
-            save_checkpoint(
-                path=ckpt_dir / "best_model.pt",
-                model=model,
-                model_cfg=model_cfg,
-                tokenizer=tokenizer,
-                norm_stats=norm_stats,
-                epoch=epoch,
-                val_metrics=val_overall,
-            )
-            save_evaluation_report(val_report, reports_dir, prefix="val_best")
-        else:
-            patience_counter += 1
 
         marker = " *BEST*" if improved else ""
         print(
@@ -605,8 +618,9 @@ def load_checkpoint(
     device = device or get_device()
     payload = torch.load(checkpoint_path, map_location=device, weights_only=False)
     raw_mcfg = dict(payload["model_config"])
-    # Preserve backward compatibility when loading legacy stride_w=8 checkpoints
+    # Preserve backward compatibility when loading legacy stride_w=8 or 4x96 checkpoints
     raw_mcfg.setdefault("horizontal_stride", 8)
+    raw_mcfg.setdefault("vertical_grid", 6 if raw_mcfg["horizontal_stride"] == 8 else 4)
     model_cfg = ModelConfig(**raw_mcfg)
     tokenizer = OCRTokenizer(payload["token_to_id"])
     norm_stats = NormalizationStats(**payload["norm_stats"])

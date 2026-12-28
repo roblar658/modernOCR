@@ -31,6 +31,7 @@ class SampleRenderer:
         box: RenderBox,
         augment: bool,
         rng: random.Random,
+        font_size: int = 24,
     ) -> Image.Image:
         """Place ink mask onto standardized grayscale canvas (black ink on light paper).
 
@@ -80,11 +81,22 @@ class SampleRenderer:
         full_ink = Image.new("L", (self.image_width, self.image_height), 0)
         full_ink.paste(ink, (offset_x, offset_y))
 
+        is_tiny = (font_size <= 15) or (h <= 18)
+
         # Optional mild morphological bleed/thinning on training split ONLY
-        if augment and rng.random() < 0.15:
-            full_ink = full_ink.filter(ImageFilter.MaxFilter(3) if rng.random() < 0.5 else ImageFilter.GaussianBlur(0.45))
+        # Avoid heavy 3x3 MaxFilter dilation on tiny 14px glyphs where 1px thickening blurs thin strokes
+        if augment and rng.random() < (0.08 if is_tiny else 0.15):
+            if (not is_tiny) and rng.random() < 0.5:
+                full_ink = full_ink.filter(ImageFilter.MaxFilter(3))
+            else:
+                full_ink = full_ink.filter(ImageFilter.GaussianBlur(0.30 if is_tiny else 0.45))
 
         ink_arr = np.asarray(full_ink, dtype=np.float32) / 255.0
+
+        # Subtle font-rendering gamma variation simulating Windows ClearType / browser antialiasing
+        if augment and rng.random() < 0.30:
+            gamma = rng.uniform(0.84, 1.18)
+            ink_arr = np.power(np.clip(ink_arr, 0.0, 1.0), gamma)
 
         if augment:
             bg_val = rng.uniform(226.0, 255.0)
@@ -102,7 +114,7 @@ class SampleRenderer:
                 img_arr = img_arr + gx[None, :]
             # Subtle sensor Gaussian noise
             if rng.random() < 0.65:
-                sigma = rng.uniform(1.0, 5.5)
+                sigma = rng.uniform(0.8, 3.8 if is_tiny else 5.5)
                 np_rng = np.random.default_rng(rng.randrange(0, 2**31 - 1))
                 img_arr = img_arr + np_rng.normal(0.0, sigma, size=img_arr.shape).astype(np.float32)
 
@@ -110,16 +122,16 @@ class SampleRenderer:
         out = Image.fromarray(img_arr, mode="L")
 
         if augment:
-            # Simulate downscaled/soft Windows screenshots (downscale -> upscale resampling blur)
-            if rng.random() < 0.30:
-                ds = rng.uniform(0.58, 0.85)
+            # Simulate downscaled/soft Windows screenshots (gentler on 14px so tiny glyphs stay legible)
+            if rng.random() < (0.20 if is_tiny else 0.32):
+                ds = rng.uniform(0.80, 0.94) if is_tiny else rng.uniform(0.58, 0.86)
                 dw = max(32, int(round(self.image_width * ds)))
                 dh = max(16, int(round(self.image_height * ds)))
                 out = out.resize((dw, dh), resample=Image.Resampling.BILINEAR).resize(
                     (self.image_width, self.image_height), resample=Image.Resampling.BILINEAR
                 )
-            if rng.random() < 0.35:
-                out = out.filter(ImageFilter.GaussianBlur(radius=rng.uniform(0.2, 0.70)))
+            if rng.random() < (0.25 if is_tiny else 0.35):
+                out = out.filter(ImageFilter.GaussianBlur(radius=rng.uniform(0.15, 0.40 if is_tiny else 0.70)))
 
         return out
 
@@ -143,7 +155,7 @@ class SampleRenderer:
         )
         if style.underline:
             box = add_underline_to_box(box, size=size, bold=style.bold)
-        return self._box_to_canvas(box, augment=augment, rng=rng)
+        return self._box_to_canvas(box, augment=augment, rng=rng, font_size=size)
 
     def render_math(
         self,
@@ -162,4 +174,4 @@ class SampleRenderer:
             size=size,
             style=style,
         )
-        return self._box_to_canvas(box, augment=augment, rng=rng)
+        return self._box_to_canvas(box, augment=augment, rng=rng, font_size=size)

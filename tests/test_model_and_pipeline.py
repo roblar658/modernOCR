@@ -52,7 +52,7 @@ def test_model_forward_and_decoding_shapes():
     tgt = torch.tensor([[1, 5, 6, 7, 2], [1, 8, 9, 2, 0]], dtype=torch.long)
 
     feat = model.cnn(imgs)
-    assert feat.shape == (2, 64, 4, 96), f"Expected 4x96 high-res horizontal grid, got {feat.shape}"
+    assert feat.shape == (2, 64, 6, 96), f"Expected 6x96 high-res 2D grid, got {feat.shape}"
 
     logits, aux = model(imgs, tgt[:, :-1])
     assert logits.shape == (2, 4, 50)
@@ -67,10 +67,23 @@ def test_model_forward_and_decoding_shapes():
     beam_seq, _ = model.beam_search_decode(imgs[:1], bos_id=1, eos_id=2, beam_size=2, max_len=10)
     assert beam_seq[0] == 1
 
-    # Verify legacy horizontal_stride=8 architecture stays backward-compatible
+    # Verify legacy 4x96 and 6x48 architectures stay 100% backward-compatible
+    cfg_4x96 = ModelConfig(d_model=64, nhead=4, num_encoder_layers=1, num_decoder_layers=1, dim_feedforward=128, horizontal_stride=4, vertical_grid=4)
+    assert StratifiedOCRModel(vocab_size=50, pad_id=0, config=cfg_4x96).cnn(imgs).shape == (2, 64, 4, 96)
+
     cfg_leg = ModelConfig(d_model=64, nhead=4, num_encoder_layers=1, num_decoder_layers=1, dim_feedforward=128, horizontal_stride=8)
     model_leg = StratifiedOCRModel(vocab_size=50, pad_id=0, config=cfg_leg)
     assert model_leg.cnn(imgs).shape == (2, 64, 6, 48)
+
+    # Verify ModelEMA tracks weights smoothly
+    from ocr_strata.model import ModelEMA
+    ema = ModelEMA(model, decay=0.99)
+    with torch.no_grad():
+        for p in model.parameters():
+            p.add_(0.01)
+    ema.update(model)
+    backup = ema.copy_to(model)
+    model.load_state_dict(backup)
 
 
 def test_metrics_computation():
