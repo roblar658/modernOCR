@@ -42,11 +42,12 @@ def _run_download_fonts(fonts_dir: Path, force: bool = False) -> None:
 
 def _build_strata_config(args: argparse.Namespace) -> StrataConfig:
     sizes = tuple(int(x) for x in args.sizes.split(",")) if getattr(args, "sizes", None) else DEFAULT_FONT_SIZES
+    n_base = args.samples_per_stratum
     return StrataConfig(
         sizes=sizes,
-        samples_per_text_stratum=args.samples_per_stratum,
-        samples_per_greek_stratum=args.samples_per_stratum,
-        samples_per_math_stratum=args.samples_per_stratum,
+        samples_per_text_stratum=getattr(args, "samples_per_text_stratum", None) or n_base,
+        samples_per_greek_stratum=getattr(args, "samples_per_greek_stratum", None) or n_base,
+        samples_per_math_stratum=getattr(args, "samples_per_math_stratum", None) or n_base,
         train_ratio=args.train_ratio,
         val_ratio=args.val_ratio,
         test_ratio=args.test_ratio,
@@ -72,6 +73,9 @@ def main(argv: list[str] | None = None) -> int:
     p_gen.add_argument("--fonts-dir", type=Path, default=PROJECT_ROOT / "fonts")
     p_gen.add_argument("--reports-dir", type=Path, default=PROJECT_ROOT / "reports")
     p_gen.add_argument("--samples-per-stratum", type=int, default=16)
+    p_gen.add_argument("--samples-per-text-stratum", type=int, default=None)
+    p_gen.add_argument("--samples-per-greek-stratum", type=int, default=None)
+    p_gen.add_argument("--samples-per-math-stratum", type=int, default=None)
     p_gen.add_argument("--sizes", type=str, default="14,18,24,30,38")
     p_gen.add_argument("--train-ratio", type=float, default=0.70)
     p_gen.add_argument("--val-ratio", type=float, default=0.15)

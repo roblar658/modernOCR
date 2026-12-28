@@ -26,7 +26,16 @@ from tqdm import tqdm
 
 from .config import FREE_FONT_FAMILIES, ModelConfig, TrainConfig
 from .dataset import NormalizationStats, OCRStrataDataset, compute_train_normalization, make_collate_fn
-from .layout import LayoutChunk, draw_layout_overlay, segment_document_image
+from .layout import (
+    DocumentBlock,
+    LayoutChunk,
+    draw_document_regions_overlay,
+    draw_layout_overlay,
+    format_ascii_box,
+    format_ascii_table,
+    segment_document_image,
+    segment_document_regions,
+)
 from .metrics import PredictionItem, evaluate_stratified_predictions, save_evaluation_report
 from .model import ModelEMA, StratifiedOCRModel
 from .strata import ID_TO_DOMAIN, SampleRecord, StratifiedBatchSampler, load_manifest
@@ -267,20 +276,22 @@ def train_stratified_ocr(
                 merged_map[tok] = len(merged_map)
             tokenizer = OCRTokenizer(merged_map)
             new_vocab = len(tokenizer)
-            # Expand embedding & lm_head preserving all pretrained weights
+            # Expand embedding & lm_head preserving all pretrained weights and matching scale for new rows
             old_emb = model.tok_emb.weight.data
             new_emb = nn.Embedding(new_vocab, model_cfg.d_model, padding_idx=tokenizer.pad_id).to(device)
             new_emb.weight.data[:old_vocab].copy_(old_emb)
+            new_emb.weight.data[old_vocab:].normal_(0.0, max(0.02, float(old_emb.std().item())))
             model.tok_emb = new_emb
 
             old_lm = model.lm_head
             new_lm = nn.Linear(model_cfg.d_model, new_vocab).to(device)
             new_lm.weight.data[:old_vocab].copy_(old_lm.weight.data)
+            new_lm.weight.data[old_vocab:].normal_(0.0, max(0.02, float(old_lm.weight.data.std().item())))
             new_lm.bias.data[:old_vocab].copy_(old_lm.bias.data)
+            new_lm.bias.data[old_vocab:].zero_()
             model.lm_head = new_lm
             model.vocab_size = new_vocab
             print(f"Expanded resumed vocabulary by {len(new_tokens)} new token(s): {new_tokens}")
-            # Reset best_val_ter when resuming on a refreshed/expanded dataset so new best saves cleanly
             best_val_ter = float("inf")
         tokenizer.save(ckpt_dir / "tokenizer.json")
         hist_file = reports_dir / "training_history.json"
@@ -839,33 +850,36 @@ def infer_document_image(
     auto_invert: bool = True,
     contrast_stretch: bool = True,
 ) -> Tuple[Dict[str, object], Image.Image]:
-    """Run full multi-line / mixed text + 2D math document OCR on a Windows screenshot.
+    """Run full multi-line / mixed text + 2D math + ASCII table + ASCII box OCR on a screenshot.
 
-    Automatically segments paragraphs, text lines, word-group chunks, and centered display math
-    formulas, runs OCR across all chunks, and stitches the full document back in reading order.
+    Automatically segments paragraphs, text lines, word-group chunks, centered display math
+    formulas, tables (reconstructed as ASCII tables), and framed boxes/cards (reconstructed
+    as ASCII boxes), runs OCR across all chunks, and stitches the full document in reading order.
     """
     t0 = time.perf_counter()
-    chunks, norm_pil = segment_document_image(
+    blocks, norm_pil = segment_document_regions(
         pil_image=pil_image,
         target_height=model_cfg.image_height,
         target_width=model_cfg.image_width,
         auto_invert=auto_invert,
         contrast_stretch=contrast_stretch,
     )
-    if not chunks:
+    if not blocks:
         return {
             "text": "",
             "mode": "document",
             "num_lines": 0,
             "num_chunks": 0,
+            "num_tables": 0,
+            "num_boxes": 0,
             "chunks": [],
             "inference_ms": round((time.perf_counter() - t0) * 1000.0, 1),
             "device": str(device),
         }, norm_pil
 
-    # Single-chunk screenshot: delegate cleanly and return exact preprocessed 384x96 preview
-    if len(chunks) == 1:
-        ch = chunks[0]
+    # Single plain-line, single-chunk screenshot: delegate cleanly and return exact 384x96 preview
+    if len(blocks) == 1 and blocks[0].kind == "lines" and len(blocks[0].chunks) == 1:
+        ch = blocks[0].chunks[0]
         res, prep = infer_pil_image(
             model=model,
             tokenizer=tokenizer,
@@ -882,15 +896,59 @@ def infer_document_image(
         res["mode"] = "single"
         res["num_lines"] = 1
         res["num_chunks"] = 1
+        res["num_tables"] = 0
+        res["num_boxes"] = 0
         res["chunks"] = [{"index": 1, "line_index": 0, "bbox": list(ch.bbox), "text": res["text"]}]
         return res, prep
 
-    # Multi-line / multi-chunk document OCR
-    chunk_results: List[Dict[str, object]] = []
-    # Prepare tensors for all chunks
-    prep_imgs: List[Image.Image] = []
+    # Flatten all LayoutChunks across lines, tables, and boxes while tracking provenance
+    flat_chunks: List[LayoutChunk] = []
+    # Map (block_idx, sub_key) -> list of flat indices
+    block_chunk_refs: Dict[int, List[int]] = {}
+    table_cell_refs: Dict[Tuple[int, int, int], List[int]] = {}
+    num_tables = 0
+    num_boxes = 0
+
+    for b_idx, blk in enumerate(blocks):
+        if blk.kind == "table" and blk.table is not None:
+            num_tables += 1
+            for r_idx, row_cells in enumerate(blk.table.cell_chunks):
+                for c_idx, cell_chs in enumerate(row_cells):
+                    refs: List[int] = []
+                    for ch in cell_chs:
+                        refs.append(len(flat_chunks))
+                        flat_chunks.append(ch)
+                    table_cell_refs[(b_idx, r_idx, c_idx)] = refs
+        elif blk.kind == "box" and blk.box is not None:
+            num_boxes += 1
+            refs = []
+            for ch in blk.box.chunks:
+                refs.append(len(flat_chunks))
+                flat_chunks.append(ch)
+            block_chunk_refs[b_idx] = refs
+        else:
+            refs = []
+            for ch in blk.chunks:
+                refs.append(len(flat_chunks))
+                flat_chunks.append(ch)
+            block_chunk_refs[b_idx] = refs
+
+    if not flat_chunks:
+        return {
+            "text": "",
+            "mode": "document",
+            "num_lines": 0,
+            "num_chunks": 0,
+            "num_tables": num_tables,
+            "num_boxes": num_boxes,
+            "chunks": [],
+            "inference_ms": round((time.perf_counter() - t0) * 1000.0, 1),
+            "device": str(device),
+        }, norm_pil
+
+    # Prepare normalized tensors for all flattened chunks
     tensors: List[torch.Tensor] = []
-    for ch in chunks:
+    for ch in flat_chunks:
         prep = preprocess_ocr_image(
             pil_image=ch.crop,
             target_height=model_cfg.image_height,
@@ -901,7 +959,6 @@ def infer_document_image(
             upscale_small_text=(not ch.is_display_math_candidate),
             preserve_vertical_bounds=(not ch.is_display_math_candidate),
         )
-        prep_imgs.append(prep)
         arr = np.asarray(prep, dtype=np.float32) / 255.0
         arr = (arr - norm_stats.mean) / max(norm_stats.std, 1e-4)
         tensors.append(torch.from_numpy(arr).unsqueeze(0))
@@ -909,9 +966,9 @@ def infer_document_image(
     amp_enabled = device.type == "cuda"
     amp_dt = _amp_dtype(device)
     end_to_begin, no_repeat = _build_decoder_guards(tokenizer)
+    chunk_results: List[Dict[str, object]] = []
 
     if beam_size <= 1:
-        # Fast single GPU batch decode across ALL chunks simultaneously
         batch_t = torch.stack(tensors, dim=0).to(device)
         with torch.amp.autocast(device_type=device.type, dtype=amp_dt, enabled=amp_enabled):
             pred_ids, aux = model.greedy_decode(
@@ -926,7 +983,7 @@ def infer_document_image(
         font_preds = aux["font_logits"].argmax(dim=-1).cpu().tolist() if "font_logits" in aux else None
         style_probs = torch.sigmoid(aux["style_logits"]).float().cpu().tolist() if "style_logits" in aux else None
 
-        for i, ch in enumerate(chunks):
+        for i, ch in enumerate(flat_chunks):
             txt = _sanitize_ocr_latex(tokenizer.decode(pred_ids_cpu[i], stop_at_eos=True).strip())
             entry: Dict[str, object] = {
                 "index": i + 1,
@@ -952,7 +1009,7 @@ def infer_document_image(
                 }
             chunk_results.append(entry)
     else:
-        for i, ch in enumerate(chunks):
+        for i, ch in enumerate(flat_chunks):
             t_in = tensors[i].unsqueeze(0).to(device)
             with torch.amp.autocast(device_type=device.type, dtype=amp_dt, enabled=amp_enabled):
                 seq_ids, aux = model.beam_search_decode(
@@ -991,22 +1048,50 @@ def infer_document_image(
                 }
             chunk_results.append(entry)
 
-    # Stitch chunks into readable lines and paragraphs
-    lines_map: Dict[int, List[Dict[str, object]]] = {}
-    for cr in chunk_results:
-        lines_map.setdefault(int(cr["line_index"]), []).append(cr)
+    def _stitch_refs(indices: Sequence[int]) -> Tuple[str, int]:
+        lmap: Dict[int, List[Dict[str, object]]] = {}
+        for flat_i in indices:
+            cr = chunk_results[flat_i]
+            lmap.setdefault(int(cr["line_index"]), []).append(cr)
+        parts: List[str] = []
+        for idx_pos, l_idx in enumerate(sorted(lmap.keys())):
+            l_chunks = lmap[l_idx]
+            l_txt = " ".join(str(c["text"]) for c in l_chunks if str(c["text"]).strip())
+            if idx_pos > 0:
+                sep = "\n\n" if bool(l_chunks[0]["paragraph_break_before"]) else "\n"
+                parts.append(sep + l_txt)
+            else:
+                parts.append(l_txt)
+        return "".join(parts), len(lmap)
 
-    doc_parts: List[str] = []
-    for l_idx in sorted(lines_map.keys()):
-        line_chunks = lines_map[l_idx]
-        line_text = " ".join(str(c["text"]) for c in line_chunks if str(c["text"]).strip())
-        if l_idx > 0:
-            sep = "\n\n" if bool(line_chunks[0]["paragraph_break_before"]) else "\n"
-            doc_parts.append(sep + line_text)
+    # Reconstruct each block in top-to-bottom reading order
+    doc_blocks_text: List[str] = []
+    total_lines = 0
+    for b_idx, blk in enumerate(blocks):
+        if blk.kind == "table" and blk.table is not None:
+            grid: List[List[str]] = []
+            for r_idx in range(blk.table.n_rows):
+                row_vals: List[str] = []
+                for c_idx in range(blk.table.n_cols):
+                    cell_txt, _ = _stitch_refs(table_cell_refs.get((b_idx, r_idx, c_idx), []))
+                    row_vals.append(cell_txt)
+                grid.append(row_vals)
+            tbl_ascii = format_ascii_table(grid, has_header=blk.table.has_header)
+            if tbl_ascii:
+                doc_blocks_text.append(tbl_ascii)
+                total_lines += blk.table.n_rows
+        elif blk.kind == "box" and blk.box is not None:
+            inner_txt, n_ln = _stitch_refs(block_chunk_refs.get(b_idx, []))
+            if inner_txt.strip():
+                doc_blocks_text.append(format_ascii_box(inner_txt))
+                total_lines += max(1, n_ln)
         else:
-            doc_parts.append(line_text)
+            lines_txt, n_ln = _stitch_refs(block_chunk_refs.get(b_idx, []))
+            if lines_txt.strip():
+                doc_blocks_text.append(lines_txt)
+                total_lines += n_ln
 
-    full_text = "".join(doc_parts)
+    full_text = "\n\n".join(doc_blocks_text)
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
 
     # Aggregate domain / font / style summary across chunks
@@ -1033,12 +1118,14 @@ def infer_document_image(
             },
         }
 
-    overlay = draw_layout_overlay(norm_pil, chunks)
+    overlay = draw_document_regions_overlay(norm_pil, blocks)
     result: Dict[str, object] = {
         "text": full_text,
         "mode": "document",
-        "num_lines": len(lines_map),
+        "num_lines": total_lines,
         "num_chunks": len(chunk_results),
+        "num_tables": num_tables,
+        "num_boxes": num_boxes,
         "inference_ms": round(elapsed_ms, 1),
         "device": str(device),
         "predicted_domain": dom_summary,

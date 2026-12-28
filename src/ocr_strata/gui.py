@@ -223,7 +223,7 @@ class OCRTestGUI:
         ttk.Checkbutton(row2, text="Auto-kjør OCR ved Ctrl+V", variable=self.var_auto_run).pack(side=tk.LEFT, padx=(0, 12))
         ttk.Checkbutton(
             row2,
-            text="Dokumentmodus (flere linjer + formler)",
+            text="Dokumentmodus (linjer, formler, ASCII-tabell & -rute)",
             variable=self.var_doc_mode,
             command=self._on_preproc_option_changed,
         ).pack(side=tk.LEFT, padx=(0, 12))
@@ -292,16 +292,20 @@ class OCRTestGUI:
         self.lbl_prep.pack(fill=tk.BOTH, expand=True)
 
         # 3b. OCR Output Panel
-        out_frame = ttk.LabelFrame(left_col, text="OCR-resultat (Tekst / Gresk / LaTeX)", padding=(10, 8))
+        out_frame = ttk.LabelFrame(
+            left_col,
+            text="OCR-resultat (Tekst / Gresk / LaTeX / ASCII-tabell & -rute)",
+            padding=(10, 8),
+        )
         out_frame.pack(fill=tk.BOTH, expand=False)
 
         txt_wrap = ttk.Frame(out_frame)
         txt_wrap.pack(fill=tk.X, pady=(0, 6))
         self.txt_result = tk.Text(
             txt_wrap,
-            height=7,
-            font=("Consolas", 12),
-            wrap=tk.WORD,
+            height=9,
+            font=("Consolas", 11),
+            wrap=tk.NONE,
             bg="#ffffff",
             fg="#111827",
             relief=tk.SOLID,
@@ -309,10 +313,14 @@ class OCRTestGUI:
             padx=8,
             pady=6,
         )
-        self.txt_result.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
-        txt_scroll = ttk.Scrollbar(txt_wrap, orient=tk.VERTICAL, command=self.txt_result.yview)
-        txt_scroll.pack(side=tk.RIGHT, fill=tk.Y)
-        self.txt_result.configure(yscrollcommand=txt_scroll.set)
+        txt_vscroll = ttk.Scrollbar(txt_wrap, orient=tk.VERTICAL, command=self.txt_result.yview)
+        txt_hscroll = ttk.Scrollbar(txt_wrap, orient=tk.HORIZONTAL, command=self.txt_result.xview)
+        self.txt_result.configure(yscrollcommand=txt_vscroll.set, xscrollcommand=txt_hscroll.set)
+        self.txt_result.grid(row=0, column=0, sticky="nsew")
+        txt_vscroll.grid(row=0, column=1, sticky="ns")
+        txt_hscroll.grid(row=1, column=0, sticky="ew")
+        txt_wrap.columnconfigure(0, weight=1)
+        txt_wrap.rowconfigure(0, weight=1)
 
         # Ground-truth comparison line (visible when using Random Test Sample)
         self.lbl_gt = ttk.Label(out_frame, textvariable=self.var_gt_banner, font=("Consolas", 10))

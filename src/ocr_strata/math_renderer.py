@@ -815,6 +815,164 @@ class Sqrt(MathNode):
         return RenderBox(canvas, axis_y=top_pad + rad_box.axis_y)
 
 
+@dataclass(frozen=True)
+class CopyIcon(MathNode):
+    """Web copy / copy-paste UI icon rendered in 6 authentic SVG styles -> canonical `[COPY]`."""
+
+    variant: str = "sheets_br"  # sheets_br | sheets_tr | sheets_lines | clipboard | clipboard_lines | clipboard_sheet
+    with_button: bool = False
+    stroke_scale: float = 1.0
+    shade: int = 255  # 145..255 simulates muted gray web icons vs crisp black text
+
+    def to_latex(self) -> str:
+        return "[COPY]"
+
+    def render(self, font_manager: FontManager, family_slug: str, size: int, bold: bool, italic: bool) -> RenderBox:
+        # Scale icon smoothly to match line text height (~0.92x..1.10x cap height)
+        icon_s = max(13, int(round(size * 0.96)))
+        pad = max(3, int(round(size * 0.16))) if self.with_button else 1
+        w = icon_s + 2 * pad
+        h = icon_s + 2 * pad
+        ss = 3
+        W, H = w * ss, h * ss
+        hi = Image.new("L", (W, H), 0)
+        draw = ImageDraw.Draw(hi)
+
+        ink_val = max(125, min(255, int(self.shade)))
+        sw = max(2, int(round(max(1.0, size * (0.095 if bold else 0.068) * self.stroke_scale) * ss)))
+        ox = pad * ss
+        oy = pad * ss
+        S = icon_s * ss
+        rad = max(2, int(round(S * 0.12)))
+
+        if self.with_button:
+            btn_ink = max(90, int(ink_val * 0.65))
+            btn_sw = max(2, sw // 2)
+            draw.rounded_rectangle(
+                (btn_sw, btn_sw, W - 1 - btn_sw, H - 1 - btn_sw),
+                radius=max(3, int(round(S * 0.18))),
+                outline=btn_ink,
+                width=btn_sw,
+            )
+
+        if self.variant in ("sheets_br", "sheets_lines"):
+            # Lucide / ChatGPT / Gemini / Feather: back sheet top-left, front rounded sheet bottom-right
+            box_w = int(round(S * 0.64))
+            box_h = int(round(S * 0.70))
+            bx0, by0 = ox + int(round(S * 0.06)), oy + int(round(S * 0.04))
+            bx1, by1 = bx0 + box_w, by0 + box_h
+            fx0, fy0 = ox + S - box_w - int(round(S * 0.04)), oy + S - box_h - int(round(S * 0.04))
+            fx1, fy1 = fx0 + box_w, fy0 + box_h
+            # Back sheet outline
+            draw.rounded_rectangle((bx0, by0, bx1, by1), radius=rad, outline=ink_val, width=sw)
+            # Clear interior behind front sheet so overlapping front sheet stays crisp and opaque
+            draw.rounded_rectangle((fx0, fy0, fx1, fy1), radius=rad, fill=0, outline=ink_val, width=sw)
+            if self.variant == "sheets_lines":
+                lx0 = fx0 + max(sw + 2, int(round(box_w * 0.22)))
+                lx1 = fx1 - max(sw + 2, int(round(box_w * 0.22)))
+                l_sw = max(2, int(round(sw * 0.72)))
+                if lx1 > lx0 + 2:
+                    for frac in (0.36, 0.56, 0.76):
+                        ly = fy0 + int(round(box_h * frac))
+                        end_x = lx1 if frac < 0.7 else lx0 + int(round((lx1 - lx0) * 0.72))
+                        draw.line([(lx0, ly), (end_x, ly)], fill=ink_val, width=l_sw)
+        elif self.variant == "sheets_tr":
+            # GitHub Primer / Material content_copy / VS Code: back sheet bottom-left, front sheet top-right
+            box_w = int(round(S * 0.64))
+            box_h = int(round(S * 0.70))
+            bx0, by0 = ox + int(round(S * 0.05)), oy + S - box_h - int(round(S * 0.04))
+            bx1, by1 = bx0 + box_w, by0 + box_h
+            fx0, fy0 = ox + S - box_w - int(round(S * 0.05)), oy + int(round(S * 0.04))
+            fx1, fy1 = fx0 + box_w, fy0 + box_h
+            draw.rounded_rectangle((bx0, by0, bx1, by1), radius=rad, outline=ink_val, width=sw)
+            draw.rounded_rectangle((fx0, fy0, fx1, fy1), radius=rad, fill=0, outline=ink_val, width=sw)
+        else:
+            # Bootstrap / Heroicons / FontAwesome clipboard with top clasp (optional text lines or inner sheet)
+            bx0 = ox + int(round(S * 0.14))
+            bx1 = ox + S - int(round(S * 0.14))
+            by0 = oy + int(round(S * 0.16))
+            by1 = oy + S - int(round(S * 0.05))
+            draw.rounded_rectangle((bx0, by0, bx1, by1), radius=rad, outline=ink_val, width=sw)
+            # Top clasp centered across top border
+            cw = max(sw * 3, int(round((bx1 - bx0) * 0.48)))
+            cx0 = (bx0 + bx1 - cw) // 2
+            cx1 = cx0 + cw
+            cy0 = oy + int(round(S * 0.04))
+            cy1 = by0 + max(sw + 1, int(round(S * 0.13)))
+            draw.rounded_rectangle((cx0, cy0, cx1, cy1), radius=max(2, rad // 2), fill=0, outline=ink_val, width=sw)
+            if self.variant == "clipboard_lines":
+                lx0 = bx0 + max(sw + 2, int(round((bx1 - bx0) * 0.22)))
+                lx1 = bx1 - max(sw + 2, int(round((bx1 - bx0) * 0.22)))
+                l_sw = max(2, int(round(sw * 0.75)))
+                if lx1 > lx0 + 2:
+                    for frac in (0.45, 0.63, 0.80):
+                        ly = by0 + int(round((by1 - by0) * frac))
+                        end_x = lx1 if frac < 0.75 else lx0 + int(round((lx1 - lx0) * 0.68))
+                        draw.line([(lx0, ly), (end_x, ly)], fill=ink_val, width=l_sw)
+            elif self.variant == "clipboard_sheet":
+                # Small overlapping paste document tucked at bottom-right of clipboard
+                sx0 = ox + int(round(S * 0.44))
+                sy0 = oy + int(round(S * 0.44))
+                sx1 = ox + S - int(round(S * 0.06))
+                sy1 = oy + S - int(round(S * 0.04))
+                draw.rounded_rectangle((sx0, sy0, sx1, sy1), radius=max(2, rad // 2), fill=0, outline=ink_val, width=sw)
+
+        img = hi.resize((w, h), resample=Image.Resampling.LANCZOS)
+        return RenderBox(img, axis_y=h // 2)
+
+
+@dataclass(frozen=True)
+class Checkbox(MathNode):
+    """Drawn square checkbox / hollow box ('rute') -> pure ASCII `[ ]` or `[x]`."""
+
+    checked: bool = False
+    variant: str = "empty"  # empty | rounded | check | filled_check | cross
+    stroke_scale: float = 1.0
+
+    def to_latex(self) -> str:
+        return "[x]" if self.checked else "[ ]"
+
+    def render(self, font_manager: FontManager, family_slug: str, size: int, bold: bool, italic: bool) -> RenderBox:
+        box_s = max(11, int(round(size * 0.78)))
+        w = box_s + 2
+        h = box_s + 2
+        ss = 3
+        W, H = w * ss, h * ss
+        hi = Image.new("L", (W, H), 0)
+        draw = ImageDraw.Draw(hi)
+
+        sw = max(2, int(round(max(1.0, size * (0.10 if bold else 0.072) * self.stroke_scale) * ss)))
+        x0, y0 = ss, ss
+        x1, y1 = W - 1 - ss, H - 1 - ss
+        rad = max(2, int(round(box_s * ss * 0.16))) if self.variant in ("rounded", "filled_check") else 0
+
+        if self.checked and self.variant == "filled_check":
+            draw.rounded_rectangle((x0, y0, x1, y1), radius=rad, fill=235, outline=255, width=max(2, sw // 2))
+            # Punch crisp white/background checkmark through solid box
+            p1 = (x0 + int(round((x1 - x0) * 0.22)), y0 + int(round((y1 - y0) * 0.54)))
+            p2 = (x0 + int(round((x1 - x0) * 0.43)), y0 + int(round((y1 - y0) * 0.76)))
+            p3 = (x0 + int(round((x1 - x0) * 0.80)), y0 + int(round((y1 - y0) * 0.28)))
+            draw.line([p1, p2, p3], fill=0, width=max(3, int(round(sw * 1.15))), joint="curve")
+        else:
+            if rad > 0:
+                draw.rounded_rectangle((x0, y0, x1, y1), radius=rad, outline=255, width=sw)
+            else:
+                draw.rectangle((x0, y0, x1, y1), outline=255, width=sw)
+            if self.checked:
+                if self.variant == "cross":
+                    pad_c = max(sw + 1, int(round((x1 - x0) * 0.22)))
+                    draw.line([(x0 + pad_c, y0 + pad_c), (x1 - pad_c, y1 - pad_c)], fill=255, width=sw)
+                    draw.line([(x1 - pad_c, y0 + pad_c), (x0 + pad_c, y1 - pad_c)], fill=255, width=sw)
+                else:
+                    p1 = (x0 + int(round((x1 - x0) * 0.20)), y0 + int(round((y1 - y0) * 0.55)))
+                    p2 = (x0 + int(round((x1 - x0) * 0.42)), y0 + int(round((y1 - y0) * 0.78)))
+                    p3 = (x0 + int(round((x1 - x0) * 0.82)), y0 + int(round((y1 - y0) * 0.25)))
+                    draw.line([p1, p2, p3], fill=255, width=max(2, sw), joint="curve")
+
+        img = hi.resize((w, h), resample=Image.Resampling.LANCZOS)
+        return RenderBox(img, axis_y=h // 2)
+
+
 def render_math_node(
     node: MathNode,
     font_manager: FontManager,

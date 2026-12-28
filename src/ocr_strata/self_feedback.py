@@ -403,7 +403,7 @@ def _generate_and_render_probes(
     )
     for idx, ((domain, subcat, font, size, style, _sid), is_focused) in pbar:
         if domain == "text":
-            if is_focused and confused_text_chars and rng.random() < 0.65:
+            if is_focused and confused_text_chars and rng.random() < 0.50:
                 content = _build_confusion_targeted_text(rng, confused_text_chars, tokenizer)
             else:
                 content = generate_text_content("train", rng, round_idx * 100_000 + idx)
